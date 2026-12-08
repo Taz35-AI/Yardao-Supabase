@@ -3,10 +3,12 @@
 'use client'
 
 import React, { useEffect, useMemo, useState } from 'react'
-import { Users, Plus, Search, User, ShieldCheck, ShieldAlert, ShieldX, ArrowRight, Pencil, Trash2 } from 'lucide-react'
+import { Users, Plus, Search, User, ShieldCheck, ShieldAlert, ShieldX, ArrowRight, Pencil, Trash2, Download } from 'lucide-react'
 import { toast } from 'sonner'
+import * as XLSX from 'xlsx'
 import { EmptyState, PrimaryBtn } from './hireUi'
 import { supabase } from '@/lib/supabaseClient'
+import { downloadExcelFile } from '@/utils/excelDownload'
 import { hireCustomerService } from '@/lib/services/hireCustomerService'
 import { useHire } from '@/contexts/HireContext'
 import { useT } from '@/lib/i18n'
@@ -21,6 +23,8 @@ export function HireCustomers() {
   const { organizationId, refreshKey, refresh } = useHire()
   const [customers, setCustomers] = useState<RentalCustomer[]>([])
   const [elig, setElig] = useState<Record<string, Elig>>({})
+  const [insExpiry, setInsExpiry] = useState<Record<string, string | null>>({})
+  const [exporting, setExporting] = useState(false)
   const [q, setQ] = useState('')
   const [showAdd, setShowAdd] = useState(false)
   const [editCustomer, setEditCustomer] = useState<RentalCustomer | null>(null)
@@ -47,6 +51,7 @@ export function HireCustomers() {
       const list = await hireCustomerService.getCustomers(organizationId)
       // One query for all fleet-insurance docs → per-customer eligibility.
       const map: Record<string, Elig> = {}
+      const expiry: Record<string, string | null> = {}
       try {
         const { data } = await supabase
           .from('rental_customer_documents')
@@ -62,7 +67,8 @@ export function HireCustomers() {
         }
         for (const c of list) {
           const exp = latest[c.id]
-          map[c.id] = !exp ? 'missing' : new Date(exp + 'T00:00:00') < today ? 'expired' : 'ok'
+          expiry[c.id] = exp ?? null
+          map[c.id] =!exp ? 'missing' : new Date(exp + 'T00:00:00') < today ? 'expired' : 'ok'
         }
       } catch {
         /* leave map empty → treated as missing */
@@ -70,6 +76,7 @@ export function HireCustomers() {
       if (!cancelled) {
         setCustomers(list)
         setElig(map)
+        setInsExpiry(expiry)
         setLoading(false)
       }
     })()
@@ -86,6 +93,58 @@ export function HireCustomers() {
     )
   }, [customers, q])
 
+  // Excel export of EVERY customer (not just the search matches) with their
+  // contact details. Bank details are deliberately left out of the file.
+  const exportCustomers = async () => {
+    if (exporting || customers.length === 0) return
+    setExporting(true)
+    try {
+      const ukDate = (iso?: string | null) => {
+        const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? '')
+        return m ? `${m[3]}/${m[2]}/${m[1]}` : ''
+      }
+      const insLabel: Record<Elig, string> = { ok: t('hire.eligible'), expired: t('hire.expired'), missing: t('hire.missing') }
+      const sorted = [...customers].sort((a, b) =>
+        (a.companyName || a.name).localeCompare(b.companyName || b.name, undefined, { sensitivity: 'base' }),
+      )
+      const sheetRows = sorted.map((c) => ({
+        Customer: c.companyName || c.name,
+        Type: c.isBusiness ? 'B2B' : 'Individual',
+        Name: c.name ?? '',
+        'Contact name': c.contactName ?? '',
+        Phone: c.phone ?? '',
+        Email: c.email ?? '',
+        Address: c.address ?? '',
+        'Billing email': c.billingEmail ?? '',
+        'Billing address': c.billingAddress ?? '',
+        'Account no': c.accountNo ?? '',
+        'Account manager': c.accountManager ?? '',
+        'Company number': c.companyNumber ?? '',
+        'VAT number': c.vatNumber ?? '',
+        Website: c.website ?? '',
+        Insurance: insLabel[elig[c.id] || 'missing'],
+        'Insurance expiry': ukDate(insExpiry[c.id]),
+        Notes: c.notes ?? '',
+      }))
+      const ws = XLSX.utils.json_to_sheet(sheetRows)
+      // Size each column to its longest value (capped) so the sheet opens readable.
+      const headers = Object.keys(sheetRows[0])
+      ws['!cols'] = headers.map((h) => ({
+        wch: Math.min(50, Math.max(h.length, ...sheetRows.map((r) => String((r as Record<string, string>)[h] ?? '').length)) + 2),
+      }))
+      const wb = XLSX.utils.book_new()
+      XLSX.utils.book_append_sheet(wb, ws, 'Customers')
+      const d = new Date()
+      const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+      await downloadExcelFile(wb, `Hire_Customers_${stamp}.xlsx`)
+      toast.success(t('hire.exportCustomersDone', { count: sheetRows.length }))
+    } catch {
+      toast.error(t('hire.exportCustomersFail'))
+    } finally {
+      setExporting(false)
+    }
+  }
+
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2">
@@ -98,6 +157,15 @@ export function HireCustomers() {
             className="w-full pl-10 pr-3 py-2.5 border border-[#e2e8e5] dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-[#012619] dark:text-white text-sm font-medium placeholder:text-[#72A68E] focus:ring-2 focus:ring-[#025940]/20 focus:border-[#025940]"
           />
         </div>
+        <button
+          onClick={exportCustomers}
+          disabled={loading || exporting || customers.length === 0}
+          title={t('hire.exportCustomersHint')}
+          className="flex-shrink-0 inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold border border-[#e2e8e5] dark:border-gray-700 bg-white dark:bg-gray-800 text-[#025940] dark:text-[#b3f243] shadow-sm hover:shadow-md hover:border-[#72A68E]/60 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:shadow-sm"
+        >
+          <Download className="w-4 h-4" />
+          <span className="hidden sm:inline">{exporting ? t('hire.exportingCustomers') : t('hire.exportCustomers')}</span>
+        </button>
         <PrimaryBtn onClick={() => setShowAdd(true)} className="flex-shrink-0">
           <Plus className="w-4 h-4" />
           <span>{t('hire.addCustomer')}</span>
