@@ -310,8 +310,9 @@ async function runNoteReminders(admin: Admin): Promise<Record<string, unknown>> 
 // Sends each org's configured recipients (organization_settings.
 // daily_report_emails, editable by owner/admin/garage-manager in Settings) a
 // morning digest via Resend: today's external-garage bookings, expired MOT,
-// expired road tax, MOT/tax expiring within 14 days, and external bookings in
-// the next 5 days.
+// expired road tax, MOT/tax expiring within 14 days, external bookings in
+// the next 5 days, the Deliveries & Defleet scheduler (today + next 7 days) and
+// fleet vehicles whose defleet-due date is overdue or within 14 days.
 //
 // TIMEZONE: pg_cron runs in UTC and the UK flips GMT/BST, so the cron fires at
 // BOTH 05:00 and 06:00 UTC and this job only sends when it's actually 6AM in
@@ -333,6 +334,9 @@ function addDaysIso(iso: string, n: number): string {
   return d.toISOString().slice(0, 10)
 }
 const euDate = (iso?: string | null) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—')
+/** Escape free text typed by users before it goes into the email HTML. */
+const esc = (s: unknown) =>
+  String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 /** Render one report section as an inline-styled HTML table (email-safe). */
 function htmlTable(title: string, headers: string[], rows: string[][], emptyText: string): string {
@@ -413,10 +417,10 @@ async function runDailyReport(admin: Admin, force = false): Promise<Record<strin
     // ── 2/3/4. MOT + tax: expired and expiring within 14 days ───────────
     const { data: vehicles } = await admin
       .from('vehicles')
-      .select('id, registration, make, model, contract, insurance_status, mot_expiry, tax_expiry, current_status, is_defleeted')
+      .select('id, registration, make, model, contract, insurance_status, mot_expiry, tax_expiry, current_status, is_defleeted, supplier, date_acquired, rental_term_weeks, defleet_due_date')
       .eq('organization_id', orgId)
       .eq('is_defleeted', false)
-    const active = (vehicles ?? []).filter((v: any) => !v.current_status || ACTIVE_STATUSES.has(v.current_status))
+    const active =(vehicles ?? []).filter((v: any) => !v.current_status || ACTIVE_STATUSES.has(v.current_status))
     // reg → contract map so the booking tables can show the contract too
     // (check-in strips reg whitespace, so match on a normalised reg).
     const normRegKey = (r: unknown) => String(r ?? '').toUpperCase().replace(/\s+/g, '')
@@ -493,6 +497,60 @@ async function runDailyReport(admin: Admin, force = false): Promise<Record<strin
     }
     expiringSoon.sort((a, b) => a.days - b.days)
 
+    // ── Deliveries & Defleet scheduler: today + the next 7 days ─────────
+    // deliveries_defleet.date is a YYYY-MM-DD string, so string range compares
+    // are correct. Completed entries stay listed for today (so the morning
+    // email shows what's already been ticked off) but drop out of "upcoming".
+    const in7 = addDaysIso(today, 7)
+    const { data: schedRows } = await admin
+      .from('deliveries_defleet')
+      .select('date, operation_type, registration, make, model, supplier, expected_arrival, defleet_reason, defleet_destination, is_completed')
+      .eq('organization_id', orgId)
+      .gte('date', today)
+      .lte('date', in7)
+      .order('date', { ascending: true })
+    // deliveries first within a day, then by registration
+    const schedSorted = [...(schedRows ?? [])].sort((a: any, b: any) =>
+      String(a.date).localeCompare(String(b.date)) ||
+      (a.operation_type === 'delivery' ? 0 : 1) - (b.operation_type === 'delivery' ? 0 : 1) ||
+      String(a.registration).localeCompare(String(b.registration)))
+    const schedToday = schedSorted.filter((e: any) => String(e.date).slice(0, 10) === today)
+    const schedUpcoming = schedSorted.filter((e: any) => String(e.date).slice(0, 10) > today && e.is_completed !== true)
+    const schedCells = (e: any): string[] => {
+      const isDelivery = e.operation_type === 'delivery'
+      return [
+        isDelivery ? '🚚 Delivery' : '📤 Defleet',
+        esc(e.registration) || '—',
+        esc([e.make, e.model].filter(Boolean).join(' ')) || '—',
+        // delivery → who it's coming from; defleet → where it's going
+        esc(isDelivery ? e.supplier : e.defleet_destination) || '—',
+        // delivery → expected arrival time; defleet → reason
+        esc(isDelivery ? e.expected_arrival : e.defleet_reason) || '—',
+        e.is_completed === true ? 'Done' : 'Pending',
+      ]
+    }
+
+    // ── Fleet vehicles due to defleet: overdue + the next 14 days ───────
+    // Same rule as the Fleet page flag (src/lib/utils/defleetDue.ts): an
+    // explicit defleet_due_date wins; otherwise date_acquired + rental term
+    // (weeks). Overdue vehicles stay on the list until they're defleeted or
+    // their date is changed — a missed return shouldn't silently disappear.
+    const defleetDueOf = (v: any): string | null => {
+      if (v.defleet_due_date) return String(v.defleet_due_date).slice(0, 10)
+      const weeks = Number(v.rental_term_weeks)
+      if (!v.date_acquired || !weeks || weeks <= 0) return null
+      const start = String(v.date_acquired).slice(0, 10)
+      return /^\d{4}-\d{2}-\d{2}$/.test(start) ? addDaysIso(start, weeks * 7) : null
+    }
+    const defleetDue: { v: any; due: string; days: number }[] = []
+    for (const v of vehicles ?? []) {
+      const due = defleetDueOf(v)
+      if (!due || !/^\d{4}-\d{2}-\d{2}$/.test(due)) continue
+      const days = daysTo(due)
+      if (days <= 14) defleetDue.push({ v, due, days })
+    }
+    defleetDue.sort((a, b) => a.days - b.days || String(a.v.registration).localeCompare(String(b.v.registration)))
+
     // ── Compose the email ───────────────────────────────────────────────
     const mm = (v: any) => [v.make, v.model].filter(Boolean).join(' ') || '—'
     const html = `
@@ -521,6 +579,18 @@ async function runDailyReport(admin: Admin, force = false): Promise<Record<strin
             garagePhoneOf(y),
           ]),
           'No vehicles at external garages 🎉')}
+        ${htmlTable('🚚 Deliveries & defleets today', ['Type', 'Reg', 'Vehicle', 'Supplier / destination', 'Arrival / reason', 'Status'],
+          schedToday.map(schedCells),
+          'Nothing in the Deliveries & Defleet scheduler for today')}
+        ${htmlTable('🗓️ Deliveries & defleets in the next 7 days', ['Date', 'Type', 'Reg', 'Vehicle', 'Supplier / destination', 'Arrival / reason'],
+          schedUpcoming.map((e: any) => [euDate(e.date), ...schedCells(e).slice(0, 5)]),
+          'Nothing scheduled in the next 7 days')}
+        ${htmlTable('📤 Vehicles due to defleet (overdue + next 14 days)', ['Reg', 'Vehicle', 'Supplier', 'Contract', 'Defleet due', 'Days left'],
+          defleetDue.map(d => [
+            esc(d.v.registration), esc(mm(d.v)), esc(d.v.supplier) || '—', esc(d.v.contract) || '—', euDate(d.due),
+            d.days < 0 ? `Overdue by ${-d.days}` : d.days === 0 ? 'Today' : String(d.days),
+          ]),
+          'No vehicles due to defleet in the next 14 days 🎉')}
         ${htmlTable('🚨 MOT expired', ['Reg', 'Vehicle', 'Contract', 'MOT expired', 'Days overdue'],
           motExpired.map((v: any) => [v.registration, mm(v), v.contract || '—', euDate(v.mot_expiry), String(-daysTo(v.mot_expiry))]),
           'No expired MOTs 🎉')}
@@ -557,6 +627,7 @@ async function runDailyReport(admin: Admin, force = false): Promise<Record<strin
       atExternalGarage: atExternalGarage.length,
       motExpired: motExpired.length, taxExpired: taxExpired.length,
       uninsuredNotInYard: uninsuredNotInYard.length, expiringSoon: expiringSoon.length,
+      schedToday: schedToday.length, schedUpcoming: schedUpcoming.length, defleetDue: defleetDue.length,
     })
   }
 
