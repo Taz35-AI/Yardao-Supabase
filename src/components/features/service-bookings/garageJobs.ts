@@ -353,6 +353,7 @@ export const GARAGE_JOBS: string[] = [
   'Minor Body Repair',
   'Panel Damage',
   'Bumper Repair',
+  'Full Polish',
   'Mirror Replacement',
   'Number Plate Replacement',
   'Door Seal',
