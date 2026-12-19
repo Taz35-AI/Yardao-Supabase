@@ -32,6 +32,7 @@ import { vehicleService, userProfileService } from '@/lib/firestore'
 import { useAuth } from '@/contexts/AuthContext'
 import { useT, useLang } from '@/lib/i18n'
 import type { BodyshopJob, BodyshopStage, DamageItem } from '@/types/bodyshop'
+import { STAGE_CONFIG, BODYSHOP_STAGES } from '@/types/bodyshop'
 import type { Vehicle } from '@/types'
 import { StaffActivityModal } from '@/components/bodyshop/StaffActivityModal'
 
@@ -54,14 +55,8 @@ function formatDate(iso: string) {
   })
 }
 
-const STAGE_CONFIG: Record<BodyshopStage, { label: string; color: string; bgColor: string }> = {
-  queued: { label: 'Queued', color: '#6b7280', bgColor: '#f3f4f6' },
-  prep: { label: 'Prep', color: '#f59e0b', bgColor: '#fef3c7' },
-  paint: { label: 'Paint', color: '#3b82f6', bgColor: '#dbeafe' },
-  finishing: { label: 'Finishing', color: '#10b981', bgColor: '#d1fae5' },
-}
-
-const STAGES_ORDER: BodyshopStage[] = ['queued', 'prep', 'paint', 'finishing']
+// Stage order and colours come from @/types/bodyshop (one list for the whole app).
+const STAGES_ORDER: BodyshopStage[] = BODYSHOP_STAGES
 
 function getNextStage(stage: BodyshopStage): BodyshopStage | null {
   const idx = STAGES_ORDER.indexOf(stage)
@@ -864,6 +859,12 @@ function NewJobForm({
   const handleSubmit = () => {
     const cleaned = reg.toUpperCase().replace(/\s+/g, '').trim()
     if (!cleaned) return
+    // A description typed in the damage box but not yet added with "+" / Enter
+    // still belongs to this job — without this it was silently dropped.
+    const pending = damageInput.trim()
+    const allDamages: DamageItem[] = pending
+      ? [...damages, { id: `dmg_${Date.now()}_${Math.random()}`, description: pending }]
+      : damages
     const mechPicked = assignedMechanicId
       ? mechanics.find(m => m.uid === assignedMechanicId)
       : null
@@ -874,9 +875,9 @@ function NewJobForm({
       selectedVehicle &&
       selectedVehicle.registration.toUpperCase().replace(/\s+/g, '') === cleaned
     ) {
-      onSubmit(reg, selectedVehicle?.make, selectedVehicle?.model, selectedVehicle?.id, damages, mechParam)
+      onSubmit(reg, selectedVehicle?.make, selectedVehicle?.model, selectedVehicle?.id, allDamages, mechParam)
     } else {
-      onSubmit(cleaned, undefined, undefined, undefined, damages, mechParam)
+      onSubmit(cleaned, undefined, undefined, undefined, allDamages, mechParam)
     }
   }
 
@@ -1100,24 +1101,21 @@ function MobileStageTabs({
 }) {
   const t = useT()
   const stageLabel = (s: string) => t(`bodyshop.stage.${s}`)
-  const tabs: { key: 'all' | BodyshopStage; label: string }[] = [
-    { key: 'all', label: 'All' },
-    { key: 'queued', label: 'Queued' },
-    { key: 'prep', label: 'Prep' },
-    { key: 'paint', label: 'Paint' },
-    { key: 'finishing', label: 'Finishing' },
+  const tabs: { key: 'all' | BodyshopStage }[] = [
+    { key: 'all' },
+    ...STAGES_ORDER.map(stage => ({ key: stage })),
   ]
 
   return (
     <div
-      className="sticky top-0 z-10 bg-white border-b border-[#025940]/10 flex"
+      className="sticky top-0 z-10 bg-white border-b border-[#025940]/10 flex overflow-x-auto"
       style={{ WebkitOverflowScrolling: 'touch' }}
     >
       {tabs.map(tab => (
         <button
           key={tab.key}
           onClick={() => onTabChange(tab.key)}
-          className={`flex-1 py-2.5 text-[11px] font-bold uppercase tracking-wide border-b-[2.5px] transition-all whitespace-nowrap flex items-center justify-center gap-1 ${
+          className={`flex-1 flex-shrink-0 px-2.5 py-2.5 text-[11px] font-bold uppercase tracking-wide border-b-[2.5px] transition-all whitespace-nowrap flex items-center justify-center gap-1 ${
             activeTab === tab.key
               ? 'text-[#012619] border-[#b3f243]'
               : 'text-[#72A68E]/60 border-transparent'
@@ -1177,8 +1175,14 @@ function MobilePipelineCard({
             </p>
           )}
           {job.damages && job.damages.length > 0 && (
-            <p className="text-[10px] text-amber-600 font-semibold mt-0.5">
+            <p className="text-[10px] text-amber-600 font-semibold mt-0.5 truncate">
               🔧 {t(job.damages.length === 1 ? 'bodyshop.page.damageCountOne' : 'bodyshop.page.damageCountMany', { count: job.damages.length })}
+              <span className="font-normal"> · {job.damages.map(d => d.description).join(', ')}</span>
+            </p>
+          )}
+          {job.notes && job.notes.length > 0 && (
+            <p className="text-[10px] text-[#025940] mt-0.5 truncate">
+              📝 {job.notes[job.notes.length - 1].text}
             </p>
           )}
         </div>
@@ -1250,8 +1254,14 @@ function MobileJobCard({
             </span>
           </div>
           {job.damages && job.damages.length > 0 && (
-            <p className="text-[10px] text-amber-600 font-semibold mt-0.5">
+            <p className="text-[10px] text-amber-600 font-semibold mt-0.5 truncate">
               🔧 {t(job.damages.length === 1 ? 'bodyshop.page.damageCountOne' : 'bodyshop.page.damageCountMany', { count: job.damages.length })}
+              <span className="font-normal"> · {job.damages.map(d => d.description).join(', ')}</span>
+            </p>
+          )}
+          {job.notes && job.notes.length > 0 && (
+            <p className="text-[10px] text-[#025940] mt-0.5 truncate">
+              📝 {job.notes[job.notes.length - 1].text}
             </p>
           )}
         </div>
@@ -1407,13 +1417,23 @@ export default function BodyshopPage() {
     deleteLog,
     loadLogs,
     updateJobDamages,
+    saveDamageList,
+    addJobNote,
+    deleteJobNote,
     assignJobMechanic,
   } = useBodyshopJobs()
   const { mechanics } = useMechanics()
+  const { lang } = useLang()
+  const damageOptions = lang === 'ro' ? DAMAGE_OPTIONS_RO : lang === 'bg' ? DAMAGE_OPTIONS_BG : lang === 'pl' ? DAMAGE_OPTIONS_PL : DAMAGE_OPTIONS
 
   const [showNewForm, setShowNewForm] = useState(false)
   const [creatingJob, setCreatingJob] = useState(false)
-  const [selectedJob, setSelectedJob] = useState<BodyshopJob | null>(null)
+  // The open job is tracked by id and read from the live list, so the panel
+  // always shows the current stage, damage list and notes (a copy taken at
+  // click time went stale as soon as the job was moved or edited).
+  const [selectedJobId, setSelectedJobId] = useState<string | null>(null)
+  const selectedJob = selectedJobId ? jobs.find(j => j.id === selectedJobId) ?? null : null
+  const setSelectedJob = (job: BodyshopJob | null) => setSelectedJobId(job?.id ?? null)
   const [jobToDelete, setJobToDelete] = useState<BodyshopJob | null>(null)
   const [showCompleted, setShowCompleted] = useState(false)
   const [localOrgId, setLocalOrgId] = useState<string | null>(organizationId)
@@ -1439,12 +1459,9 @@ export default function BodyshopPage() {
   const openJobs = jobs.filter(j => j.status === 'open')
   const completedJobs = jobs.filter(j => j.status === 'complete')
 
-  const jobCounts: Record<string, number> = {
-    all: openJobs.length,
-    queued: openJobs.filter(j => j.stage === 'queued').length,
-    prep: openJobs.filter(j => j.stage === 'prep').length,
-    paint: openJobs.filter(j => j.stage === 'paint').length,
-    finishing: openJobs.filter(j => j.stage === 'finishing').length,
+  const jobCounts: Record<string, number> = { all: openJobs.length }
+  for (const stage of STAGES_ORDER) {
+    jobCounts[stage] = openJobs.filter(j => j.stage === stage).length
   }
 
   const handleCreateJob = async (
@@ -1473,19 +1490,11 @@ export default function BodyshopPage() {
 
   const handleStatusChange = async (jobId: string, status: 'open' | 'complete') => {
     await setJobStatus(jobId, status)
-    if (selectedJob?.id === jobId) {
-      setSelectedJob(prev => prev ? { ...prev, status } : null)
-    }
   }
 
-  // Propagate damage saves back to selectedJob so the panel re-renders immediately
-  const handleUpdateDamages = async (jobId: string, damages: DamageItem[]) => {
-    const ok = await updateJobDamages(jobId, damages)
-    if (ok && selectedJob?.id === jobId) {
-      setSelectedJob(prev => prev ? { ...prev, damages } : null)
-    }
-    return ok
-  }
+  // selectedJob is read from `jobs`, so a damage save shows up on its own.
+  const handleUpdateDamages = (jobId: string, damages: DamageItem[]) =>
+    updateJobDamages(jobId, damages)
 
   return (
     <ProtectedRoute>
@@ -1640,6 +1649,7 @@ export default function BodyshopPage() {
                   </div>
                   <div className="flex-1 overflow-y-auto min-h-0">
                     <JobDetailPanel
+                      key={selectedJob.id}
                       job={selectedJob}
                       onClose={() => setSelectedJob(null)}
                       onStatusChange={handleStatusChange}
@@ -1647,6 +1657,10 @@ export default function BodyshopPage() {
                       onDeleteLog={deleteLog}
                       loadLogs={loadLogs}
                       onUpdateDamages={handleUpdateDamages}
+                      onSaveDamageList={saveDamageList}
+                      damageOptions={damageOptions}
+                      onAddNote={addJobNote}
+                      onDeleteNote={deleteJobNote}
                       onAssignMechanic={assignJobMechanic}
                     />
                   </div>
@@ -1656,6 +1670,7 @@ export default function BodyshopPage() {
               {/* Desktop: side panel (PRESERVED) */}
               <div className="hidden lg:flex fixed inset-y-0 right-0 w-[420px] bg-[#012619] border-l border-[#025940] z-30 flex-col shadow-2xl">
                 <JobDetailPanel
+                  key={selectedJob.id}
                   job={selectedJob}
                   onClose={() => setSelectedJob(null)}
                   onStatusChange={handleStatusChange}
@@ -1663,6 +1678,10 @@ export default function BodyshopPage() {
                   onDeleteLog={deleteLog}
                   loadLogs={loadLogs}
                   onUpdateDamages={handleUpdateDamages}
+                  onSaveDamageList={saveDamageList}
+                  damageOptions={damageOptions}
+                  onAddNote={addJobNote}
+                  onDeleteNote={deleteJobNote}
                   onAssignMechanic={assignJobMechanic}
                 />
               </div>

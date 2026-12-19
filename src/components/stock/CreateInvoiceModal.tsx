@@ -250,6 +250,7 @@ export function CreateInvoiceModal({ isOpen, onClose, onSuccess, editInvoice }: 
     const stageLabels: Record<string, string> = {
       prep: 'Bodyshop - Prep',
       paint: 'Bodyshop - Paint',
+      polish: 'Bodyshop - Polish',
       finishing: 'Bodyshop - Finishing',
       queued: 'Bodyshop - General',
       bodyshop: 'Bodyshop Labour',

@@ -20,22 +20,19 @@ import { stockService } from '@/lib/services/stockService'  // ✅ For bodyshop 
 import { toast } from 'sonner'
 import { logger } from '@/lib/logger'
 import { useT } from '@/lib/i18n'
-import type { BodyshopJob, DailyLog, MaterialLine, BodyshopStage, StageHours } from '@/types/bodyshop'
+import type { BodyshopJob, DailyLog, MaterialLine, BodyshopStage, StageHours, DamageItem, JobNote } from '@/types/bodyshop'
+import { EMPTY_STAGE_HOURS } from '@/types/bodyshop'
 
 const JOBS_TABLE = 'bodyshop_jobs'
 const LOGS_TABLE = 'bodyshop_time_entries'
 
-const DEFAULT_STAGE_HOURS: StageHours = {
-  queued: 0,
-  prep: 0,
-  paint: 0,
-  finishing: 0,
-}
+const DEFAULT_STAGE_HOURS: StageHours = EMPTY_STAGE_HOURS
 
 const STAGE_CONFIG_LABELS: Record<BodyshopStage, string> = {
   queued: 'Queued',
   prep: 'Prep',
   paint: 'Paint',
+  polish: 'Polish',
   finishing: 'Finishing',
 }
 
@@ -47,7 +44,9 @@ function rowToJob(row: any): BodyshopJob {
     ...j,
     stage: j.stage || 'queued',
     priority: j.priority ?? 999,
-    stageHours: j.stageHours || { ...DEFAULT_STAGE_HOURS },
+    stageHours: { ...DEFAULT_STAGE_HOURS, ...(j.stageHours || {}) },
+    damages: Array.isArray(j.damages) ? j.damages : undefined,
+    notes: Array.isArray(j.notes) ? j.notes : [],
   } as BodyshopJob
 }
 
@@ -92,9 +91,11 @@ export function useBodyshopJobs() {
   }, [user])
 
   // ── Load all jobs ───────────────────────────────────────────────────────────
-  const loadJobs = useCallback(async () => {
+  // `silent` refreshes in the background: no spinner, no error toast.
+  const loadJobs = useCallback(async (silentArg?: unknown) => {
+    const silent = silentArg === true
     if (!organizationId) return
-    setLoadingJobs(true)
+    if (!silent) setLoadingJobs(true)
     try {
       const { data, error } = await supabase
         .from(JOBS_TABLE)
@@ -105,15 +106,39 @@ export function useBodyshopJobs() {
       setJobs((data ?? []).map(rowToJob))
     } catch (err) {
       logger.error('useBodyshopJobs: loadJobs failed', err)
-      toast.error(t('bodyshop.toast.loadFail'))
+      if (!silent) toast.error(t('bodyshop.toast.loadFail'))
     } finally {
-      setLoadingJobs(false)
+      if (!silent) setLoadingJobs(false)
     }
   }, [organizationId])
 
   useEffect(() => {
     loadJobs()
   }, [loadJobs])
+
+  // ── Live updates ────────────────────────────────────────────────────────────
+  // bodyshop_jobs is in the realtime publication (migration 0018), so a stage
+  // move, a note or a damage edit made by one user reaches everyone else's
+  // board without a reload. Changes are batched into one background refetch.
+  useEffect(() => {
+    if (!organizationId) return
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const channel = supabase
+      .channel(`bodyshop_jobs:${organizationId}:${Date.now()}-${Math.random().toString(36).slice(2, 8)}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: JOBS_TABLE, filter: `organization_id=eq.${organizationId}` },
+        () => {
+          if (timer) clearTimeout(timer)
+          timer = setTimeout(() => { loadJobs(true) }, 600)
+        },
+      )
+      .subscribe()
+    return () => {
+      if (timer) clearTimeout(timer)
+      supabase.removeChannel(channel)
+    }
+  }, [organizationId, loadJobs])
 
   // ── Create a new job ────────────────────────────────────────────────────────
   // 👤 Optional `assignedMechanic` parameter records which mechanic is
@@ -312,6 +337,95 @@ export function useBodyshopJobs() {
     } catch (err) {
       logger.error('useBodyshopJobs: updateJobDamages failed', err)
       toast.error(t('bodyshop.toast.estimatesFail'))
+      return false
+    }
+  }
+
+  // ── Edit the damage list itself (add / remove lines) ────────────────────────
+  // Available in every stage, unlike the hour estimates above. Adding a line
+  // re-opens the estimates so the new line can be given hours in prep.
+  const saveDamageList = async (
+    jobId: string,
+    damages: DamageItem[],
+    reopenEstimates = false,
+  ): Promise<boolean> => {
+    try {
+      const { error } = await supabase
+        .from(JOBS_TABLE)
+        .update({
+          damages,
+          ...(reopenEstimates && { damages_estimated: false }),
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', jobId)
+      if (error) throw error
+      setJobs(prev => prev.map(j =>
+        j.id === jobId
+          ? { ...j, damages, ...(reopenEstimates && { damagesEstimated: false }) }
+          : j
+      ))
+      toast.success(t('bodyshop.toast.damageListSaved'))
+      return true
+    } catch (err) {
+      logger.error('useBodyshopJobs: saveDamageList failed', err)
+      toast.error(t('bodyshop.toast.damageListFail'))
+      return false
+    }
+  }
+
+  // ── Job notes (visible to everyone in the organisation) ─────────────────────
+  // Notes live in a jsonb array on the job row. Each change re-reads the row
+  // first, so a note someone else added a moment ago is not overwritten.
+  const changeJobNotes = async (
+    jobId: string,
+    change: (current: JobNote[]) => JobNote[],
+  ): Promise<boolean> => {
+    const { data, error: readError } = await supabase
+      .from(JOBS_TABLE)
+      .select('notes')
+      .eq('id', jobId)
+      .single()
+    if (readError) throw readError
+    const current: JobNote[] = Array.isArray(data?.notes) ? (data!.notes as JobNote[]) : []
+    const next = change(current)
+    const { error } = await supabase
+      .from(JOBS_TABLE)
+      .update({ notes: next, updated_at: new Date().toISOString() })
+      .eq('id', jobId)
+    if (error) throw error
+    setJobs(prev => prev.map(j => (j.id === jobId ? { ...j, notes: next } : j)))
+    return true
+  }
+
+  const addJobNote = async (jobId: string, text: string): Promise<boolean> => {
+    const trimmed = text.trim()
+    if (!user || !trimmed) return false
+    const note: JobNote = {
+      id: `note_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      text: trimmed,
+      createdBy: user.uid,
+      createdByName: userDisplayName,
+      createdAt: new Date().toISOString(),
+    }
+    try {
+      await changeJobNotes(jobId, current => [...current, note])
+      toast.success(t('bodyshop.toast.noteAdded'))
+      return true
+    } catch (err) {
+      logger.error('useBodyshopJobs: addJobNote failed', err)
+      toast.error(t('bodyshop.toast.noteFail'))
+      return false
+    }
+  }
+
+  const deleteJobNote = async (jobId: string, noteId: string): Promise<boolean> => {
+    try {
+      await changeJobNotes(jobId, current => current.filter(n => n.id !== noteId))
+      toast.success(t('bodyshop.toast.noteRemoved'))
+      return true
+    } catch (err) {
+      logger.error('useBodyshopJobs: deleteJobNote failed', err)
+      toast.error(t('bodyshop.toast.noteFail'))
       return false
     }
   }
@@ -568,7 +682,7 @@ const saveLog = async (
 
     // ─── 5. Recalculate stageHours by summing ALL logs ────────────────────
     const allLogs = await loadLogs(jobId)
-    const newStageHours: StageHours = { queued: 0, prep: 0, paint: 0, finishing: 0 }
+    const newStageHours: StageHours = { ...DEFAULT_STAGE_HOURS }
     let totalHours = 0
 
     for (const log of allLogs) {
@@ -613,7 +727,7 @@ const saveLog = async (
 
       // Recalculate stageHours
       const allLogs = await loadLogs(jobId)
-      const newStageHours: StageHours = { queued: 0, prep: 0, paint: 0, finishing: 0 }
+      const newStageHours: StageHours = { ...DEFAULT_STAGE_HOURS }
       let totalHours = 0
 
       for (const log of allLogs) {
@@ -660,6 +774,9 @@ const saveLog = async (
     saveLog,
     deleteLog,
     updateJobDamages,
+    saveDamageList,
+    addJobNote,
+    deleteJobNote,
     assignJobMechanic,
   }
 }

@@ -3074,7 +3074,7 @@ export const en = {
     quickCheckIn: 'Quick Check-In',
   },
   bodyshop: {
-    stage: { queued: 'Queued', prep: 'Prep', paint: 'Paint', finishing: 'Finishing' },
+    stage: { queued: 'Queued', prep: 'Prep', paint: 'Paint', polish: 'Polish', finishing: 'Finishing' },
     common: { cancel: 'Cancel', delete: 'Delete', save: 'Save', saving: 'Saving…', edit: 'Edit', add: 'Add', optional: '(optional)' },
     page: {
       title: 'BODYSHOP',
@@ -3112,6 +3112,7 @@ export const en = {
       noJobsStage: 'No jobs in this stage',
       inThisStage: '{duration} in this stage',
       dropHere: 'Drop here',
+      moreDamages: '+{count} more',
     },
     job: {
       confirmMissingOne: '{count} damage item has no hours estimated. Save anyway?',
@@ -3158,6 +3159,14 @@ export const en = {
       noLongerActive: '{name} (no longer active)',
       formerMechanic: 'Former mechanic',
       noMechanics: 'No mechanics yet. An admin can invite one from Settings → User Management.',
+      noDamages: 'No damage recorded yet — add it below.',
+      confirmRemoveDamage: 'Remove this damage line?',
+      notes: 'Notes',
+      notesVisibleToAll: 'Visible to all users',
+      noNotes: 'No notes yet.',
+      notePlaceholder: 'Write a note about this vehicle…',
+      addNote: 'Add note',
+      confirmRemoveNote: 'Delete this note?',
     },
     staff: {
       todayLabel: 'Today',
@@ -3193,6 +3202,11 @@ export const en = {
       logFail: 'Failed to save log',
       entryRemoved: 'Entry removed',
       entryRemoveFail: 'Failed to remove entry',
+      damageListSaved: 'Damage list updated',
+      damageListFail: 'Failed to update the damage list',
+      noteAdded: 'Note added',
+      noteRemoved: 'Note deleted',
+      noteFail: 'Could not save the note',
     },
   },
   deleteAccount: {

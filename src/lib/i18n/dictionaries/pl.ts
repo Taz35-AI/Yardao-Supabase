@@ -2399,7 +2399,7 @@ export const pl: DeepPartial<Dictionary> = {
     quickCheckIn: 'Szybkie przyjęcie',
   },
   bodyshop: {
-    stage: { queued: 'W kolejce', prep: 'Przygotowanie', paint: 'Lakierowanie', finishing: 'Wykończenie' },
+    stage: { queued: 'W kolejce', prep: 'Przygotowanie', paint: 'Lakierowanie', polish: 'Polerowanie', finishing: 'Wykończenie' },
     common: { cancel: 'Anuluj', delete: 'Usuń', save: 'Zapisz', saving: 'Zapisywanie…', edit: 'Edytuj', add: 'Dodaj', optional: '(opcjonalne)' },
     page: {
       title: 'LAKIERNIA',

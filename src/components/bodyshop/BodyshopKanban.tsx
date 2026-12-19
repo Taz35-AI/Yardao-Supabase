@@ -20,10 +20,10 @@ import {
 } from '@dnd-kit/sortable'
 import { useDroppable } from '@dnd-kit/core'
 import { CSS } from '@dnd-kit/utilities'
-import { Clock, Trash2, GripVertical, Car, ChevronDown } from 'lucide-react'
+import { Clock, Trash2, GripVertical, Car, ChevronDown, StickyNote } from 'lucide-react'
 import { toast } from 'sonner'
 import type { BodyshopJob, BodyshopStage } from '@/types/bodyshop'
-import { STAGE_CONFIG } from '@/types/bodyshop'
+import { STAGE_CONFIG, BODYSHOP_STAGES, stageConfigFor } from '@/types/bodyshop'
 import { useT } from '@/lib/i18n'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -37,7 +37,7 @@ function formatHours(h: number) {
   return `${hrs}h ${mins}m`
 }
 
-const STAGES: BodyshopStage[] = ['queued', 'prep', 'paint', 'finishing']
+const STAGES: BodyshopStage[] = BODYSHOP_STAGES
 
 // ─── Mobile: Job Card with Stage Selector ─────────────────────────────────────
 
@@ -54,7 +54,7 @@ function MobileJobCard({
 }) {
   const t = useT()
   const [showStageMenu, setShowStageMenu] = useState(false)
-  const stageConfig = STAGE_CONFIG[job.stage]
+  const stageConfig = stageConfigFor(job.stage)
 
   const handleStageSelect = (stage: BodyshopStage) => {
     if (stage !== job.stage) {
@@ -292,6 +292,9 @@ function MobileKanban({
 
 // ─── Desktop: Sortable Job Card ───────────────────────────────────────────────
 
+// Damage lines shown on a card before the rest collapse into "+N more".
+const MAX_CARD_DAMAGES = 3
+
 function SortableJobCard({
   job,
   onClick,
@@ -324,6 +327,9 @@ function SortableJobCard({
   }
 
   const stageHours = job.stageHours?.[job.stage] || 0
+  const damages = job.damages || []
+  const notes = job.notes || []
+  const latestNote = notes.length > 0 ? notes[notes.length - 1] : null
 
   if (isDragging) {
     return (
@@ -339,14 +345,16 @@ function SortableJobCard({
     <div
       ref={setNodeRef}
       style={style}
-      className="bg-white rounded-xl border border-[#025940]/20 shadow-sm hover:shadow-md transition-all group"
+      className="relative bg-white rounded-xl border border-[#025940]/20 shadow-sm hover:shadow-md transition-all group"
     >
       <div className="flex items-stretch">
         {/* Priority + Drag handle */}
         <div
           {...attributes}
           {...listeners}
-          className="flex items-center justify-center gap-1 w-12 bg-[#f0f4f2] rounded-l-xl cursor-grab active:cursor-grabbing"
+          className={`flex items-center justify-center gap-1 flex-shrink-0 bg-[#f0f4f2] rounded-l-xl cursor-grab active:cursor-grabbing ${
+            showPriority ? 'w-12' : 'w-8'
+          }`}
         >
           {showPriority && priorityIndex !== undefined && (
             <span className="text-xs font-bold text-[#025940] w-4 text-center">
@@ -362,24 +370,24 @@ function SortableJobCard({
   className="flex-1 min-w-0 p-3 text-left"
 >
 
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-black text-[#012619] tracking-wider">
-                {job.vehicleRegistration}
-              </p>
-              {(job.vehicleMake || job.vehicleModel) && (
-                <p className="text-xs text-[#72A68E] truncate">
-                  {[job.vehicleMake, job.vehicleModel].filter(Boolean).join(' ')}
-                </p>
-              )}
-            </div>
-            <div className="flex items-center gap-1 bg-[#012619] rounded-lg px-2 py-1">
+          {/* Registration + hours: the badge drops to its own line on a narrow
+              column instead of covering the registration. */}
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+            <p className="text-sm font-black text-[#012619] tracking-wider whitespace-nowrap">
+              {job.vehicleRegistration}
+            </p>
+            <div className="flex items-center gap-1 bg-[#012619] rounded-lg px-2 py-1 flex-shrink-0">
               <Clock className="w-3 h-3 text-[#72A68E]" />
-              <span className="text-xs font-bold text-white">
+              <span className="text-xs font-bold text-white whitespace-nowrap">
                 {formatHours(job.totalHours)}
               </span>
             </div>
           </div>
+          {(job.vehicleMake || job.vehicleModel) && (
+            <p className="text-xs text-[#72A68E] truncate mt-0.5">
+              {[job.vehicleMake, job.vehicleModel].filter(Boolean).join(' ')}
+            </p>
+          )}
 
           {stageHours > 0 && (
             <p className="text-[10px] text-[#72A68E] mt-1">
@@ -394,6 +402,35 @@ function SortableJobCard({
               👤 {job.assignedMechanicName}
             </p>
           )}
+
+          {/* 🔧 Damage lines recorded on the job — the work to be done. */}
+          {damages.length > 0 && (
+            <ul className="mt-1.5 space-y-0.5">
+              {damages.slice(0, MAX_CARD_DAMAGES).map(d => (
+                <li key={d.id} className="text-[11px] leading-snug text-amber-700 truncate">
+                  • {d.description}
+                </li>
+              ))}
+              {damages.length > MAX_CARD_DAMAGES && (
+                <li className="text-[10px] font-semibold text-amber-700/70">
+                  {t('bodyshop.kanban.moreDamages', { count: damages.length - MAX_CARD_DAMAGES })}
+                </li>
+              )}
+            </ul>
+          )}
+
+          {/* 📝 Latest note, so the board shows it without opening the job. */}
+          {latestNote && (
+            <p className="mt-1.5 flex items-start gap-1 text-[11px] leading-snug text-[#025940]">
+              <StickyNote className="w-3 h-3 mt-0.5 flex-shrink-0" />
+              <span className="line-clamp-2 break-words">
+                {latestNote.text}
+                {notes.length > 1 && (
+                  <span className="font-semibold text-[#72A68E]"> (+{notes.length - 1})</span>
+                )}
+              </span>
+            </p>
+          )}
         </button>
 
         {/* Delete button */}
@@ -402,7 +439,7 @@ function SortableJobCard({
             e.stopPropagation()
             onDelete()
           }}
-          className="flex items-center justify-center w-10 text-[#72A68E] hover:text-red-500 hover:bg-red-50 rounded-r-xl transition-colors opacity-0 group-hover:opacity-100"
+          className="absolute bottom-1 right-1 flex items-center justify-center w-7 h-7 rounded-lg bg-white/90 text-[#72A68E] hover:text-red-500 hover:bg-red-50 transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
         >
           <Trash2 className="w-4 h-4" />
         </button>
@@ -460,7 +497,7 @@ function Column({
   return (
     <div
       ref={setNodeRef}
-      className={`flex-1 min-w-[280px] max-w-[320px] flex flex-col rounded-2xl transition-colors ${
+      className={`flex-1 min-w-[230px] max-w-[320px] flex flex-col rounded-2xl transition-colors ${
         isOver ? 'bg-[#025940]/10 ring-2 ring-[#025940]/30' : 'bg-[#f8faf9]'
       }`}
     >

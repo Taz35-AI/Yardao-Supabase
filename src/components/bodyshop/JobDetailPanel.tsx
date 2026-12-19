@@ -18,6 +18,7 @@ import {
   Search,
   ChevronRight,
   AlertTriangle,
+  StickyNote,
 } from 'lucide-react'
 import { stockService } from '@/lib/services/stockService'
 import { useAuth } from '@/contexts/AuthContext'
@@ -27,7 +28,7 @@ import { useMechanics } from '@/hooks/useMechanics'
 import { useT } from '@/lib/i18n'
 import type { BodyshopJob, DailyLog, MaterialLine, DamageItem } from '@/types/bodyshop'
 import type { StockPart } from '@/types/stock'
-import { STAGE_CONFIG } from '@/types/bodyshop'
+import { stageConfigFor } from '@/types/bodyshop'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -52,21 +53,43 @@ function formatDate(iso: string) {
   })
 }
 
-// ─── Damage Estimates Panel ───────────────────────────────────────────────────
-// Shown above the log timeline whenever a job has damages recorded at intake.
-// Only editable when the job is in 'prep' stage — read-only everywhere else.
+function formatDateTime(iso: string) {
+  const d = new Date(iso)
+  if (isNaN(d.getTime())) return ''
+  return d.toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+// ─── Damage List Panel ────────────────────────────────────────────────────────
+// Shown above the log timeline in EVERY stage. The damage lines themselves can
+// be added or removed at any time while the job is open (so a job opened
+// without a description can still get one). Hour estimates per line stay
+// editable only in the 'prep' stage — read-only everywhere else.
+
+const MAX_DAMAGE_SUGGESTIONS = 40
 
 function DamageEstimatesPanel({
   job,
   onUpdateDamages,
+  onSaveDamageList,
+  damageOptions,
   userRole,
 }: {
   job: BodyshopJob
   onUpdateDamages?: (jobId: string, damages: DamageItem[]) => Promise<boolean>
+  onSaveDamageList?: (jobId: string, damages: DamageItem[], reopenEstimates?: boolean) => Promise<boolean>
+  damageOptions?: string[]
   userRole?: 'admin' | 'member' | 'mechanic' | 'garage_manager'
 }) {
   const t = useT()
   const sourceDamages = job.damages || []
+  // Content signature: the board refetches in the background, which hands this
+  // panel a new array with the same lines. Only a real change should count.
+  const sourceKey = JSON.stringify(sourceDamages)
 
   const [localDamages, setLocalDamages] = useState<DamageItem[]>(() =>
     sourceDamages.map(d => ({ ...d }))
@@ -75,15 +98,61 @@ function DamageEstimatesPanel({
   const [isDirty, setIsDirty] = useState(false)
   // adminUnlocked: admin can force-edit even after estimates are locked
   const [adminUnlocked, setAdminUnlocked] = useState(false)
+  const dirtyRef = useRef(false)
+  dirtyRef.current = isDirty
+
+  // Add-a-line input
+  const [newDamage, setNewDamage] = useState('')
+  const [showOptions, setShowOptions] = useState(false)
+  const [listBusy, setListBusy] = useState(false)
 
   useEffect(() => {
-    setLocalDamages(sourceDamages.map(d => ({ ...d })))
-    setIsDirty(false)
-    setAdminUnlocked(false)
+    // The saved list changed (a line added/removed, estimates saved, or another
+    // user's edit). Take it, but keep hours typed here and not yet saved.
+    setLocalDamages(prev =>
+      sourceDamages.map(d => {
+        const mine = dirtyRef.current ? prev.find(p => p.id === d.id) : undefined
+        return mine ? { ...d, estimatedHours: mine.estimatedHours } : { ...d }
+      })
+    )
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [job.damages, job.damagesEstimated])
+  }, [sourceKey])
 
-  if (sourceDamages.length === 0) return null
+  const canEditList = !!onSaveDamageList && !!job.id && job.status === 'open'
+
+  if (sourceDamages.length === 0 && !canEditList) return null
+
+  const typed = newDamage.trim().toLowerCase()
+  const suggestions = (damageOptions || [])
+    .filter(opt => opt.toLowerCase().includes(typed))
+    .slice(0, MAX_DAMAGE_SUGGESTIONS)
+
+  const addLine = async (description: string) => {
+    const trimmed = description.trim()
+    if (!trimmed || !onSaveDamageList || !job.id || listBusy) return
+    setListBusy(true)
+    const next: DamageItem[] = [
+      ...sourceDamages,
+      { id: `dmg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`, description: trimmed },
+    ]
+    // A new line has no hours yet: re-open the estimates while estimating is
+    // still ahead (queued) or in progress (prep). Later stages keep their lock.
+    const reopen = job.stage === 'queued' || job.stage === 'prep'
+    const ok = await onSaveDamageList(job.id, next, reopen)
+    setListBusy(false)
+    if (ok) {
+      setNewDamage('')
+      setShowOptions(false)
+    }
+  }
+
+  const removeLine = async (id: string) => {
+    if (!onSaveDamageList || !job.id || listBusy) return
+    if (!window.confirm(t('bodyshop.job.confirmRemoveDamage'))) return
+    setListBusy(true)
+    await onSaveDamageList(job.id, sourceDamages.filter(d => d.id !== id), false)
+    setListBusy(false)
+  }
 
   const isPrep = job.stage === 'prep'
   const isLocked = !!job.damagesEstimated && !adminUnlocked
@@ -181,9 +250,68 @@ function DamageEstimatesPanel({
             ) : isPrep && isLocked ? (
               <span className="text-[10px] text-[#72A68E]/50 flex-shrink-0">—</span>
             ) : null}
+
+            {canEditList && (
+              <button
+                type="button"
+                onClick={() => removeLine(d.id)}
+                disabled={listBusy}
+                aria-label={t('bodyshop.common.delete')}
+                className="flex-shrink-0 p-1 -mr-1 text-[#72A68E]/70 hover:text-red-400 transition-colors disabled:opacity-40"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
         ))}
+        {localDamages.length === 0 && (
+          <p className="px-4 py-3 text-xs text-[#72A68E]/70">{t('bodyshop.job.noDamages')}</p>
+        )}
       </div>
+
+      {/* Add a damage line — type free text or pick from the list */}
+      {canEditList && (
+        <div className="px-4 py-3 border-t border-[#025940]/40 bg-[#025940]/10 space-y-2">
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={newDamage}
+              onChange={e => { setNewDamage(e.target.value); setShowOptions(true) }}
+              onFocus={() => setShowOptions(true)}
+              onBlur={() => setTimeout(() => setShowOptions(false), 150)}
+              onKeyDown={e => {
+                if (e.key === 'Enter') { e.preventDefault(); addLine(newDamage) }
+                if (e.key === 'Escape') setShowOptions(false)
+              }}
+              placeholder={t('bodyshop.page.damagePlaceholder')}
+              className="flex-1 min-w-0 rounded-lg border border-[#025940] bg-[#025940]/30 px-3 py-2 text-sm text-white focus:outline-none focus:border-[#72A68E] placeholder:text-[#72A68E]/50"
+            />
+            <button
+              type="button"
+              onClick={() => addLine(newDamage)}
+              disabled={!newDamage.trim() || listBusy}
+              aria-label={t('bodyshop.common.add')}
+              className="flex-shrink-0 px-3 rounded-lg bg-[#b3f243] text-[#012619] disabled:opacity-40 hover:bg-[#c5f564] active:scale-95 transition-all"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+          </div>
+          {showOptions && suggestions.length > 0 && (
+            <div className="rounded-lg border border-[#025940] bg-[#012619] max-h-44 overflow-y-auto">
+              {suggestions.map(opt => (
+                <button
+                  key={opt}
+                  type="button"
+                  onMouseDown={e => { e.preventDefault(); addLine(opt) }}
+                  className="w-full text-left px-3 py-2 text-sm text-white hover:bg-[#025940]/50 active:bg-[#025940] transition-colors border-b border-[#025940]/40 last:border-b-0"
+                >
+                  {opt}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Footer */}
       {canEdit && (
@@ -238,8 +366,6 @@ function LogCard({
   const t = useT()
   const [expanded, setExpanded] = useState(false)
   const hasMaterials = log.materials && log.materials.length > 0
-  const stageConfig = STAGE_CONFIG[log.stage || 'queued']
-
   return (
     <div
       className={`rounded-xl border transition-all ${
@@ -690,6 +816,13 @@ interface JobDetailPanelProps {
   onDeleteLog: (jobId: string, logId: string) => Promise<boolean>
   loadLogs: (jobId: string) => Promise<DailyLog[]>
   onUpdateDamages?: (jobId: string, damages: DamageItem[]) => Promise<boolean>
+  // 🔧 Optional — add / remove damage lines in any stage. `damageOptions` is
+  // the pick-list offered next to the free-text input.
+  onSaveDamageList?: (jobId: string, damages: DamageItem[], reopenEstimates?: boolean) => Promise<boolean>
+  damageOptions?: string[]
+  // 📝 Optional — notes on the job, readable by everyone in the organisation.
+  onAddNote?: (jobId: string, text: string) => Promise<boolean>
+  onDeleteNote?: (jobId: string, noteId: string) => Promise<boolean>
   // 👤 Optional — when supplied, shows the mechanic-assignment dropdown
   // and lets users (re)assign the job. Omitted by callers that don't
   // need the feature, keeping the component backward-compatible.
@@ -704,6 +837,10 @@ export function JobDetailPanel({
   onDeleteLog,
   loadLogs,
   onUpdateDamages,
+  onSaveDamageList,
+  damageOptions,
+  onAddNote,
+  onDeleteNote,
   onAssignMechanic,
 }: JobDetailPanelProps) {
   const t = useT()
@@ -718,7 +855,7 @@ export function JobDetailPanel({
   const [userRole, setUserRole] = useState<'admin' | 'member' | 'mechanic' | 'garage_manager'>('member')
 
   const today = todayISO()
-  const stageConfig = STAGE_CONFIG[job.stage || 'queued']
+  const stageConfig = stageConfigFor(job.stage)
 
   useEffect(() => {
     const loadOrg = async () => {
@@ -731,13 +868,18 @@ export function JobDetailPanel({
     loadOrg()
   }, [user])
 
+  // loadLogs is a new function on every render of the page; reading it through
+  // a ref keeps the time log from reloading each time the board refreshes.
+  const loadLogsRef = useRef(loadLogs)
+  loadLogsRef.current = loadLogs
+
   const fetchLogs = useCallback(async () => {
     if (!job.id) return
     setLoadingLogs(true)
-    const data = await loadLogs(job.id)
+    const data = await loadLogsRef.current(job.id)
     setLogs(data)
     setLoadingLogs(false)
-  }, [job.id, loadLogs])
+  }, [job.id])
 
   useEffect(() => {
     fetchLogs()
@@ -803,7 +945,7 @@ export function JobDetailPanel({
             </span>
             {job.stageHours && Object.entries(job.stageHours).map(([stage, hrs]) => {
               if (!hrs) return null
-              const cfg = STAGE_CONFIG[stage as keyof typeof STAGE_CONFIG]
+              const cfg = stageConfigFor(stage)
               return (
                 <span
                   key={stage}
@@ -843,7 +985,18 @@ export function JobDetailPanel({
         <DamageEstimatesPanel
           job={job}
           onUpdateDamages={onUpdateDamages}
+          onSaveDamageList={onSaveDamageList}
+          damageOptions={damageOptions}
           userRole={userRole}
+        />
+
+        {/* 📝 Notes — one shared list per job, visible to all users */}
+        <NotesSection
+          job={job}
+          currentUserId={user?.uid}
+          userRole={userRole}
+          onAddNote={onAddNote}
+          onDeleteNote={onDeleteNote}
         />
 
         <div className="px-4 space-y-4">
@@ -936,6 +1089,112 @@ export function JobDetailPanel({
           )}
         </button>
       </div>
+    </div>
+  )
+}
+
+// ─── Notes section ──────────────────────────────────────────────────────────
+// A running list of notes on the job. Any user in the organisation can read
+// and add them; a note can be deleted by its author or by an admin.
+function NotesSection({
+  job,
+  currentUserId,
+  userRole,
+  onAddNote,
+  onDeleteNote,
+}: {
+  job: BodyshopJob
+  currentUserId?: string
+  userRole?: 'admin' | 'member' | 'mechanic' | 'garage_manager'
+  onAddNote?: (jobId: string, text: string) => Promise<boolean>
+  onDeleteNote?: (jobId: string, noteId: string) => Promise<boolean>
+}) {
+  const t = useT()
+  const notes = job.notes || []
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  if (!job.id || (!onAddNote && notes.length === 0)) return null
+
+  const submit = async () => {
+    if (!onAddNote || !job.id || !text.trim() || busy) return
+    setBusy(true)
+    const ok = await onAddNote(job.id, text)
+    setBusy(false)
+    if (ok) setText('')
+  }
+
+  const remove = async (noteId: string) => {
+    if (!onDeleteNote || !job.id || busy) return
+    if (!window.confirm(t('bodyshop.job.confirmRemoveNote'))) return
+    setBusy(true)
+    await onDeleteNote(job.id, noteId)
+    setBusy(false)
+  }
+
+  return (
+    <div className="mx-4 rounded-xl border border-[#025940]/40 overflow-hidden">
+      <div className="bg-[#025940]/30 px-4 py-2.5 flex items-center justify-between gap-2 border-b border-[#025940]/40">
+        <div className="flex items-center gap-2 min-w-0">
+          <StickyNote className="w-3.5 h-3.5 text-[#b3f243] flex-shrink-0" />
+          <span className="text-xs font-bold text-white uppercase tracking-wider">{t('bodyshop.job.notes')}</span>
+          {notes.length > 0 && (
+            <span className="text-[10px] font-mono text-[#72A68E]">{notes.length}</span>
+          )}
+        </div>
+        <span className="text-[10px] text-[#72A68E] truncate">{t('bodyshop.job.notesVisibleToAll')}</span>
+      </div>
+
+      {notes.length === 0 ? (
+        <p className="px-4 py-3 text-xs text-[#72A68E]/70">{t('bodyshop.job.noNotes')}</p>
+      ) : (
+        <div className="divide-y divide-[#025940]/20">
+          {[...notes].reverse().map(n => {
+            const canDelete = !!onDeleteNote && (n.createdBy === currentUserId || isAdminRole(userRole))
+            return (
+              <div key={n.id} className="flex items-start gap-2 px-4 py-3">
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm text-white leading-snug whitespace-pre-wrap break-words">{n.text}</p>
+                  <p className="text-[11px] text-[#72A68E]/80 mt-1">
+                    {[n.createdByName, formatDateTime(n.createdAt)].filter(Boolean).join(' · ')}
+                  </p>
+                </div>
+                {canDelete && (
+                  <button
+                    type="button"
+                    onClick={() => remove(n.id)}
+                    disabled={busy}
+                    aria-label={t('bodyshop.common.delete')}
+                    className="flex-shrink-0 p-1 -mr-1 text-[#72A68E]/70 hover:text-red-400 transition-colors disabled:opacity-40"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
+
+      {onAddNote && (
+        <div className="px-4 py-3 border-t border-[#025940]/40 bg-[#025940]/10 space-y-2">
+          <textarea
+            rows={2}
+            value={text}
+            onChange={e => setText(e.target.value)}
+            placeholder={t('bodyshop.job.notePlaceholder')}
+            className="w-full rounded-lg border border-[#025940] bg-[#025940]/30 px-3 py-2 text-sm text-white focus:outline-none focus:border-[#72A68E] placeholder:text-[#72A68E]/50 resize-none"
+          />
+          <button
+            type="button"
+            onClick={submit}
+            disabled={!text.trim() || busy}
+            className="w-full py-2 rounded-lg bg-[#b3f243] text-[#012619] text-xs font-bold disabled:opacity-40 hover:bg-[#c5f564] active:scale-95 transition-all"
+          >
+            {busy ? t('bodyshop.common.saving') : t('bodyshop.job.addNote')}
+          </button>
+        </div>
+      )}
     </div>
   )
 }

@@ -2393,7 +2393,7 @@ export const ro: DeepPartial<Dictionary> = {
     quickCheckIn: 'Check-in rapid',
   },
   bodyshop: {
-    stage: { queued: 'În așteptare', prep: 'Pregătire', paint: 'Vopsire', finishing: 'Finisare' },
+    stage: { queued: 'În așteptare', prep: 'Pregătire', paint: 'Vopsire', polish: 'Polish', finishing: 'Finisare' },
     common: { cancel: 'Anulează', delete: 'Șterge', save: 'Salvează', saving: 'Se salvează…', edit: 'Editează', add: 'Adaugă', optional: '(opțional)' },
     page: {
       title: 'TINICHIGERIE',
@@ -2431,6 +2431,7 @@ export const ro: DeepPartial<Dictionary> = {
       noJobsStage: 'Nicio lucrare în această etapă',
       inThisStage: '{duration} în această etapă',
       dropHere: 'Trage aici',
+      moreDamages: '+{count} în plus',
     },
     job: {
       confirmMissingOne: '{count} element de daună nu are ore estimate. Salvezi oricum?',
@@ -2477,6 +2478,14 @@ export const ro: DeepPartial<Dictionary> = {
       noLongerActive: '{name} (nu mai este activ)',
       formerMechanic: 'Fost mecanic',
       noMechanics: 'Niciun mecanic încă. Un administrator poate invita unul din Setări → Administrare utilizatori.',
+      noDamages: 'Nicio daună înregistrată încă — adaug-o mai jos.',
+      confirmRemoveDamage: 'Ștergi această linie de daună?',
+      notes: 'Note',
+      notesVisibleToAll: 'Vizibile pentru toți utilizatorii',
+      noNotes: 'Nicio notă încă.',
+      notePlaceholder: 'Scrie o notă despre acest vehicul…',
+      addNote: 'Adaugă notă',
+      confirmRemoveNote: 'Ștergi această notă?',
     },
     staff: {
       todayLabel: 'Azi',
@@ -2512,6 +2521,11 @@ export const ro: DeepPartial<Dictionary> = {
       logFail: 'Salvarea înregistrării a eșuat',
       entryRemoved: 'Înregistrare ștearsă',
       entryRemoveFail: 'Ștergerea înregistrării a eșuat',
+      damageListSaved: 'Lista de daune a fost actualizată',
+      damageListFail: 'Actualizarea listei de daune a eșuat',
+      noteAdded: 'Notă adăugată',
+      noteRemoved: 'Notă ștearsă',
+      noteFail: 'Nota nu a putut fi salvată',
     },
   },
   settings: {

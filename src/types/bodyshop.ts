@@ -1,18 +1,39 @@
 // src/types/bodyshop.ts
 
-export type BodyshopStage = 'queued' | 'prep' | 'paint' | 'finishing'
+export type BodyshopStage = 'queued' | 'prep' | 'paint' | 'polish' | 'finishing'
+
+// Kanban column order — the single source of truth for every stage list.
+export const BODYSHOP_STAGES: BodyshopStage[] = ['queued', 'prep', 'paint', 'polish', 'finishing']
 
 export interface StageHours {
   queued: number
   prep: number
   paint: number
+  polish: number
   finishing: number
+}
+
+export const EMPTY_STAGE_HOURS: StageHours = {
+  queued: 0,
+  prep: 0,
+  paint: 0,
+  polish: 0,
+  finishing: 0,
 }
 
 export interface DamageItem {
   id: string
   description: string   // free text or from dropdown
   estimatedHours?: number  // set by prep technician
+}
+
+// A note left on a job. Everyone in the organisation can read them.
+export interface JobNote {
+  id: string
+  text: string
+  createdBy: string
+  createdByName: string
+  createdAt: string
 }
 
 export interface MaterialLine {
@@ -55,6 +76,7 @@ export interface BodyshopJob {
   completedBy?: string
   damages?: DamageItem[]
   damagesEstimated?: boolean  // true once prep tech has saved estimates — locks the panel
+  notes?: JobNote[]
 
   // 👤 Mechanic assignment — optional. When set, identifies the mechanic
   // responsible for this job. Both fields written together (or both cleared)
@@ -67,5 +89,12 @@ export const STAGE_CONFIG: Record<BodyshopStage, { label: string; color: string;
   queued: { label: 'Queued', color: '#6b7280', bgColor: '#f3f4f6' },
   prep: { label: 'Prep', color: '#f59e0b', bgColor: '#fef3c7' },
   paint: { label: 'Paint', color: '#3b82f6', bgColor: '#dbeafe' },
+  polish: { label: 'Polish', color: '#8b5cf6', bgColor: '#ede9fe' },
   finishing: { label: 'Finishing', color: '#10b981', bgColor: '#d1fae5' },
+}
+
+// Stage styling that never throws: a job can carry a stage this build does not
+// know (an older cached app after a new stage was added).
+export function stageConfigFor(stage: string | undefined | null) {
+  return STAGE_CONFIG[stage as BodyshopStage] ?? STAGE_CONFIG.queued
 }

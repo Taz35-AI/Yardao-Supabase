@@ -2398,7 +2398,7 @@ export const bg: DeepPartial<Dictionary> = {
     quickCheckIn: 'Бързо приемане',
   },
   bodyshop: {
-    stage: { queued: 'На опашка', prep: 'Подготовка', paint: 'Боядисване', finishing: 'Финишна обработка' },
+    stage: { queued: 'На опашка', prep: 'Подготовка', paint: 'Боядисване', polish: 'Полиране', finishing: 'Финишна обработка' },
     common: { cancel: 'Отказ', delete: 'Изтрий', save: 'Запази', saving: 'Запазване…', edit: 'Редактирай', add: 'Добави', optional: '(по избор)' },
     page: {
       title: 'ТЕНЕКЕДЖИЙСТВО-БОЯДЖИЙСТВО',
