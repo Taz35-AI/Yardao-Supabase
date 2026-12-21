@@ -18,6 +18,7 @@ import { Customer } from '@/types/customer'
 import type { PartsStatus } from '@/lib/utils/partsStatus'
 import { useT } from '@/lib/i18n'
 
+import type { PrefillVehicle } from '../garage/VehicleSearchPanel'
 import { BookingFormPanel } from './BookingFormPanel'
 import { WorkshopScheduleGrid, FormSelection } from './WorkshopScheduleGrid'
 import { WorkshopGridFilters } from './WorkshopGridFilters'
@@ -46,6 +47,9 @@ export interface BookingWorkspaceProps {
    *  booking (minus the slot, which the user re-picks on the grid) and
    *  Save calls `onUpdate` instead of `onCreate`. */
   editingBooking?: ServiceBooking | null
+  /** Start a new booking with this vehicle already filled in. Read once, when
+   *  the workspace opens. */
+  prefillVehicle?: PrefillVehicle
   /** Save handler for EDIT mode — required when editingBooking is set. */
   onUpdate?: (
     booking: Omit<
@@ -82,6 +86,7 @@ export function BookingWorkspace({
   bayNames,
   initialDate,
   editingBooking,
+  prefillVehicle,
   onCreate,
   onUpdate,
   onClose,
@@ -142,6 +147,7 @@ export function BookingWorkspace({
           bayNames={bayNames}
           initialDate={initialDate}
           editingBooking={editingBooking}
+          prefillVehicle={prefillVehicle}
           pendingCell={pendingCell}
           onSelectionChange={setFormSelection}
           onDateChange={setSelectedDate}

@@ -22,6 +22,8 @@ export interface WorkshopGridFiltersProps {
   onMechanicFilterChange: (mechanicId: string | 'all') => void
   partsFilter: PartsStatus | 'all'
   onPartsFilterChange: (parts: PartsStatus | 'all') => void
+  /** Leave out the date picker and day buttons when the parent has its own. */
+  hideDateNav?: boolean
 }
 
 export function WorkshopGridFilters({
@@ -35,6 +37,7 @@ export function WorkshopGridFilters({
   onMechanicFilterChange,
   partsFilter,
   onPartsFilterChange,
+  hideDateNav = false,
 }: WorkshopGridFiltersProps) {
   const { mechanics } = useMechanics()
   const t = useT()
@@ -53,9 +56,9 @@ export function WorkshopGridFilters({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2 px-3 sm:px-4 pt-1 pb-1.5 border-b border-gray-100 dark:border-gray-700">
+    <div className="flex flex-wrap items-center gap-2 px-3 sm:px-4 py-2 border-b border-gray-100 dark:border-gray-700">
       {/* Date picker */}
-      <label className="flex items-center gap-2 min-w-[150px] flex-1" title={t('serviceBookings.filters.dateTitle')}>
+      {!hideDateNav && <label className="flex items-center gap-2 min-w-[150px] flex-1" title={t('serviceBookings.filters.dateTitle')}>
         <img src="/calendar.svg" alt={t('serviceBookings.filters.dateTitle')} className="w-6 h-6 object-contain flex-shrink-0" />
         <input
           type="date"
@@ -66,7 +69,7 @@ export function WorkshopGridFilters({
           }}
           className="flex-1 min-w-0 px-2 py-1 text-xs border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#025940]/40"
         />
-      </label>
+      </label>}
 
       {/* Technician filter */}
       <label className="flex items-center gap-2 min-w-[150px] flex-1" title={t('serviceBookings.filters.technicianTitle')}>
@@ -128,7 +131,7 @@ export function WorkshopGridFilters({
       </label>
 
       {/* Today + prev/next */}
-      <div className="flex items-center gap-1 ml-auto">
+      {!hideDateNav && <div className="flex items-center gap-1 ml-auto">
         <button
           type="button"
           onClick={goToday}
@@ -152,7 +155,7 @@ export function WorkshopGridFilters({
         >
           <ChevronRight className="w-4 h-4" />
         </button>
-      </div>
+      </div>}
     </div>
   )
 }

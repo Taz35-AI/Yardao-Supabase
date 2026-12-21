@@ -1,7 +1,7 @@
 // src/components/features/service-bookings/ServiceBookingsContent.tsx
-// REDESIGNED LAYOUT: Today view default, side-by-side with mini calendar on right
-// ✅ ALL ORIGINAL FEATURES PRESERVED: service bay detection, bay conflict modal, 
-//    service completion modal, garage vehicle merging, search/navigation, etc.
+// The Garage tab: reg search, today's numbers, and four views (Workshop,
+// Upcoming, Calendar, History). Owns every booking action and dialog; the
+// views under ./garage and ./booking-workspace only display and report clicks.
 'use client'
 
 import React, { useState, useEffect, useRef, useMemo } from 'react'
@@ -12,8 +12,11 @@ import { useYardData } from '@/contexts/YardDataContext'
 import { useVehicleTransfers } from '@/hooks/useVehicleTransfers'
 import { ServiceCalendar, ServiceCalendarRef } from './ServiceCalendar'
 import ServiceBookingModal from './ServiceBookingModal'
-import { ServiceBookingsList } from './ServiceBookingsList'
-import { ServiceTodayView } from './ServiceTodayView'
+import { ServiceTodayView, type WorkshopTabView } from './ServiceTodayView'
+import { GarageHistoryView, type HistoryStatus } from './garage/GarageHistoryView'
+import { UpcomingView, type UpcomingFilter } from './garage/UpcomingView'
+import { VehicleSearchPanel, type PrefillVehicle } from './garage/VehicleSearchPanel'
+import { BTN_QUIET, FOCUS, PANEL, Plate, useGarageT } from './garage/shared'
 import { BookingWorkspace } from './booking-workspace/BookingWorkspace'
 import { WorkshopScheduleGrid } from './booking-workspace/WorkshopScheduleGrid'
 import { WorkshopWeekGrid } from './booking-workspace/WorkshopWeekGrid'
@@ -36,15 +39,15 @@ import { ToolbarKebab } from './ToolbarKebab'
 import { userProfileService } from '@/lib/firestore'
 import { Card, CardContent } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
-import { Badge } from '@/components/ui/Badge'
 import {
-  Calendar, Clock, Car, Wrench, RefreshCw, BarChart3,
-  CheckCircle, AlertCircle, Building, LogIn, ChevronRight,
-  Plus, Search, Building2, ChevronLeft, X, Package, Download
+  Wrench, RefreshCw, BarChart3, CalendarDays, ChevronRight, History, ListChecks,
+  Plus, Search, ChevronLeft, X, Package, Download
 } from 'lucide-react'
 import { exportNotInvoicedJobs, isNotInvoiced } from '@/utils/serviceBookings/exportNotInvoiced'
+import { MIN_REG_SEARCH, regKey, regMatches } from '@/utils/serviceBookings/regSearch'
+import { LUNCH_REG, isGarageEntry, isOpenJob, isOverdueJob, parseDateStr, toDateStr } from '@/utils/serviceBookings/jobHistory'
 import { logger } from '@/lib/logger'
-import { useT, localizeWorkRequired } from '@/lib/i18n'
+import { useT, useLang, localizeWorkRequired } from '@/lib/i18n'
 import { toast } from 'sonner'
 
 // Professional Modal Components
@@ -120,14 +123,6 @@ interface ModalStates {
   } | null
 }
 
-// ─── Helper: date string ──────────────────────────────────────────────────────
-function toDateStr(d: Date): string {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
-
 // ─── Upcoming mini-list item ──────────────────────────────────────────────────
 function UpcomingItem({
   booking,
@@ -139,9 +134,10 @@ function UpcomingItem({
   bayNames?: string[]
 }) {
   const t = useT()
+  const { locale } = useLang()
   const date = new Date(booking.date + 'T00:00:00')
   const dayNum = date.getDate()
-  const monthShort = date.toLocaleDateString('en-GB', { month: 'short' }).toUpperCase()
+  const monthShort = date.toLocaleDateString(locale, { month: 'short' })
   // 🕐 Multi-slot aware: when span > 1 we show "08:30 → 5 slots" so the
   // tight upcoming row still hints at the full duration.
   const upcomingSpan = Math.max(1, booking.slotCount ?? 1)
@@ -186,18 +182,16 @@ function UpcomingItem({
     >
       {/* Date badge */}
       <div className="flex-shrink-0 w-9 text-center">
-        <div className="text-sm font-bold text-[#025940] dark:text-[#72A68E] leading-none">{dayNum}</div>
-        <div className="text-[9px] text-gray-400 uppercase leading-none mt-0.5">{monthShort}</div>
+        <div className="text-base font-bold tabular-nums text-[#012619] dark:text-white leading-none">{dayNum}</div>
+        <div className="text-xs text-[#5b6f65] dark:text-gray-400 leading-none mt-1">{monthShort}</div>
       </div>
 
       {/* Details */}
       <div className="flex-1 min-w-0 overflow-hidden">
         <div className="flex items-center gap-1.5 mb-0.5">
-          <span className="text-[10px] font-bold bg-yellow-300 text-gray-900 px-1.5 py-0.5 rounded font-mono tracking-wide border border-yellow-400 flex-shrink-0">
-            {booking.registration}
-          </span>
+          <Plate reg={booking.registration} size="sm" />
         </div>
-        <div className="text-xs text-gray-600 dark:text-gray-400 truncate">{work}</div>
+        <div className="text-[13px] text-[#4a5e54] dark:text-gray-300 truncate">{work}</div>
         {/* Garage name — bold purple, truncated, only for external */}
         {booking.isExternalProvider && booking.externalProvider?.garageName && (
           <div className="text-xs font-bold text-purple-700 dark:text-purple-300 truncate mt-0.5 flex items-center gap-1">
@@ -213,7 +207,7 @@ function UpcomingItem({
             value={booking.assignedMechanicId || ''}
             onChange={handleAssignChange}
             onClick={e => e.stopPropagation()}
-            className="mt-1 text-[10px] px-1.5 py-0.5 rounded border border-blue-200 dark:border-blue-700 bg-blue-50 dark:bg-blue-900/30 text-blue-800 dark:text-blue-200 focus:outline-none focus:ring-1 focus:ring-blue-400 max-w-full"
+            className="mt-1 text-xs px-1.5 py-1 rounded-md border border-[#dfe7e3] dark:border-gray-600 bg-white dark:bg-gray-800 text-[#4a5e54] dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-[#025940]/40 max-w-full"
             title={booking.assignedMechanicName ? t('serviceBookings.content.upcomingMechanicAssignedTitle', { name: booking.assignedMechanicName }) : t('serviceBookings.content.upcomingAssignMechanicTitle')}
           >
             <option value="">{t('serviceBookings.content.upcomingUnassignedPlaceholder')}</option>
@@ -234,9 +228,9 @@ function UpcomingItem({
 
       {/* Time + location — hide location for external (already shown above) */}
       <div className="flex-shrink-0 text-right min-w-0 max-w-[56px]">
-        <div className="text-xs font-semibold text-gray-800 dark:text-gray-200 truncate">{time}</div>
+        <div className="text-[13px] font-semibold tabular-nums text-[#012619] dark:text-gray-200 truncate">{time}</div>
         {!booking.isExternalProvider && (
-          <div className="text-[10px] text-gray-400 truncate">{location}</div>
+          <div className="text-xs text-[#5b6f65] dark:text-gray-400 truncate">{location}</div>
         )}
       </div>
     </div>
@@ -306,10 +300,10 @@ function MiniCalendar({
   for (let d = 1; d <= daysInMonth; d++) cells.push(d)
 
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
+    <div className={`${PANEL} p-4`}>
       {/* Header */}
       <div className="flex items-center justify-between mb-3">
-        <span className="text-sm font-bold text-gray-900 dark:text-white">
+        <span className="text-[15px] font-bold text-[#012619] dark:text-white">
           {monthNames[month]} {year}
         </span>
         <div className="flex gap-1">
@@ -331,7 +325,7 @@ function MiniCalendar({
       {/* Day headers */}
       <div className="grid grid-cols-7 gap-0.5 mb-1">
         {dayNames.map(d => (
-          <div key={d} className="text-center text-[9px] font-semibold text-gray-400 py-0.5">{d}</div>
+          <div key={d} className="text-center text-xs text-[#5b6f65] dark:text-gray-400 py-0.5">{d}</div>
         ))}
       </div>
 
@@ -353,7 +347,7 @@ function MiniCalendar({
               key={day}
               onClick={() => onDateSelect(cellDate)}
               className={`
-                relative flex flex-col items-center justify-center h-8 w-full rounded-lg text-xs font-medium
+                relative flex flex-col items-center justify-center h-8 w-full rounded-lg text-[13px] tabular-nums font-medium
                 transition-all duration-150
                 ${isSelected
                   ? 'bg-[#025940] text-white shadow-md'
@@ -384,8 +378,10 @@ export function ServiceBookingsContent() {
   const { vehicles, loading: fleetLoading } = useFleetData()
   const { checkedInVehicles } = useYardData()
   const { returnFromGarage } = useVehicleTransfers()
+  const g = useGarageT()
   const {
     bookings,
+    organizationId,
     loading: bookingsLoading,
     error,
     createBooking,
@@ -450,38 +446,41 @@ export function ServiceBookingsContent() {
   const [selectedDateForModal, setSelectedDateForModal] = useState<Date | null>(null)
   const [showBookingModal, setShowBookingModal] = useState(false)
   const [editingBooking, setEditingBooking] = useState<ServiceBooking | null>(null)
-  const [viewMode, setViewMode] = useState<'today' | 'upcoming' | 'calendar' | 'list'>('today')
-  // 🏭 Workshop view local filters — only used when the today view's
-  // sub-toggle is set to 'workshop'. Kept separate from the booking
+  const [viewMode, setViewMode] = useState<'today' | 'upcoming' | 'calendar' | 'history'>('today')
+  const [upcomingFilter, setUpcomingFilter] = useState<UpcomingFilter>('all')
+  const [historyStatus, setHistoryStatus] = useState<HistoryStatus>('all')
+  // 🏭 Workshop schedule filters. Kept separate from the booking
   // workspace's filters so switching between the two modes doesn't
   // cross-contaminate.
   const [workshopBayFilter, setWorkshopBayFilter] = useState<number | 'all'>('all')
   const [workshopMechanicFilter, setWorkshopMechanicFilter] = useState<string | 'all'>('all')
   const [workshopPartsFilter, setWorkshopPartsFilter] = useState<PartsStatus | 'all'>('all')
-  // 🗓️ Workshop Day | Week sub-view. Week is a tablet/desktop-only
-  // planning overview — never shown on phones (<768px). isWideScreen
-  // tracks the breakpoint so resizing down from week snaps back to day.
-  const [workshopView, setWorkshopView] = useState<'day' | 'week'>('day')
+  // 🗓️ How the Workshop tab shows a day: bay schedule, week, or list. Week is
+  // a tablet/desktop planning overview — never shown on phones (<768px).
+  // isWideScreen tracks the breakpoint so resizing down snaps back to day.
+  const [workshopTabView, setWorkshopTabView] = useState<WorkshopTabView>('day')
   const [isWideScreen, setIsWideScreen] = useState(true)
   useEffect(() => {
     if (typeof window === 'undefined') return
     const mq = window.matchMedia('(min-width: 768px)')
     const apply = () => {
       setIsWideScreen(mq.matches)
-      if (!mq.matches) setWorkshopView('day') // phones: day only
+      if (!mq.matches) setWorkshopTabView(v => (v === 'week' ? 'day' : v))
     }
     apply()
     mq.addEventListener('change', apply)
     return () => mq.removeEventListener('change', apply)
   }, [])
   // 🆕 Workspace mode replaces the booking modal for the create flow.
-  // 'browse' = normal page (Today / Upcoming / Calendar / List).
+  // 'browse' = normal page (Workshop / Upcoming / Calendar / History).
   // 'new-booking' = the 3-column workspace (form + grid).
   // The workspace also handles EDIT now — when workspaceEditingBooking is
   // set the form prefills from it (minus the slot, which the user re-picks
   // by clicking the grid).
   const [pageMode, setPageMode] = useState<'browse' | 'new-booking'>('browse')
   const [workspaceEditingBooking, setWorkspaceEditingBooking] = useState<ServiceBooking | null>(null)
+  // Vehicle handed to a new booking by "Book this vehicle" in the reg search.
+  const [prefill, setPrefill] = useState<{ id: number; vehicle: PrefillVehicle } | null>(null)
   // When set, the workspace is in CARRY-OVER mode for this (original) booking:
   // saving re-dates the same row and banks its slots so the invoice totals every
   // day. Holds the original so the banking uses its pre-move slot count.
@@ -504,9 +503,7 @@ export function ServiceBookingsContent() {
     timeSlot: string
     slotCount: number
   } | null>(null)
-  const [todayViewFilter, setTodayViewFilter] = useState<'today' | 'all' | 'workshop'>('workshop')
   const [searchReg, setSearchReg] = useState('')
-  const [currentMatchIndex, setCurrentMatchIndex] = useState(0)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [miniCalendarFocusDate, setMiniCalendarFocusDate] = useState<Date | null>(null)
 
@@ -626,11 +623,6 @@ export function ServiceBookingsContent() {
     }
   }, [mergedBookings])
 
-  // Reset match index when search changes
-  useEffect(() => {
-    setCurrentMatchIndex(0)
-  }, [searchReg])
-
   // ─── Modal helper functions ─────────────────────────────────────────────────
   const showError = (message: string) =>
     setModalStates(prev => ({ ...prev, errorMessage: message, showErrorAlert: true }))
@@ -716,14 +708,49 @@ export function ServiceBookingsContent() {
     setShowBookingModal(true)
   }
 
-  // Mini-calendar click in today view → select date (don't open modal).
-  // Default to the Workshop schedule for whichever day you land on (today OR a
-  // future date), so planning ahead opens the same workshop grid as the current day.
-  const handleMiniCalendarDateSelect = (date: Date) => {
-    setSelectedDate(date)
-    setTodayViewFilter('workshop')
-    // Switch to today view if not already
-    if (viewMode !== 'today') setViewMode('today')
+  // Every way of changing tab goes through here, so an open search or booking
+  // form never hides the tab that was asked for.
+  const openTab = (tab: typeof viewMode) => {
+    setSearchReg('')
+    setPageMode('browse')
+    setViewMode(tab)
+  }
+
+  const openUpcoming = (filter: UpcomingFilter) => {
+    setUpcomingFilter(filter)
+    openTab('upcoming')
+  }
+
+  // Show one day in the Workshop tab, on the schedule.
+  const showWorkshopDay = (date: Date) => {
+    const day = new Date(date)
+    day.setHours(0, 0, 0, 0)
+    setSelectedDate(day)
+    setMiniCalendarFocusDate(new Date(day.getFullYear(), day.getMonth(), 1))
+    setWorkshopTabView('day')
+    openTab('today')
+  }
+
+  // "Open this day" on a history row. The list shows external jobs too, which
+  // have no place on the bay schedule. In the calendar, stay there and keep the
+  // search so the matching days remain highlighted.
+  const handleOpenDay = (dateStr: string) => {
+    const date = parseDateStr(dateStr)
+    if (pageMode === 'browse' && viewMode === 'calendar' && calendarRef.current) {
+      calendarRef.current.navigateToDate(date)
+      return
+    }
+    showWorkshopDay(date)
+    setWorkshopTabView('list')
+  }
+
+  const handleBookVehicle = (vehicle: PrefillVehicle) => {
+    setWorkspaceEditingBooking(null)
+    setEditingBooking(null)
+    setCarryOverBooking(null)
+    setPrefill({ id: Date.now(), vehicle })
+    setSearchReg('')
+    setPageMode('new-booking')
   }
 
   // ✅ PRESERVED: Full create with service bay conflict detection (exact same as original)
@@ -1105,16 +1132,6 @@ export function ServiceBookingsContent() {
     await finalizeMarkCompleted(booking)
   }
 
-  // "Start" a scheduled booking → mark as in-progress
-  const handleStartBooking = async (booking: ServiceBooking) => {
-    try {
-      await updateBooking(booking.id, { ...booking, status: 'in-progress' })
-      showSuccess(t('serviceBookings.content.startSuccessInProgress', { registration: booking.registration }))
-    } catch (err) {
-      showError(t('serviceBookings.content.startError'))
-    }
-  }
-
   // Return from garage (from today view)
   const handleReturnFromGarage = async (booking: ServiceBooking) => {
     if ((booking as any).isGarageVehicle) {
@@ -1290,50 +1307,20 @@ export function ServiceBookingsContent() {
   const getBookingsForDate = (date: string): ServiceBooking[] =>
     mergedBookings.filter(b => b.date === date && b.status !== 'cancelled')
 
-  const getMatchingBookings = (reg: string): ServiceBooking[] => {
-    if (!reg || reg.length === 0) return []
-    return mergedBookings.filter(b =>
-      b.registration &&
-      b.registration.toLowerCase().includes(reg.toLowerCase()) &&
-      b.status !== 'cancelled'
-    )
-  }
-
-  const getMatchingDates = (reg: string): string[] => {
-    const matchingBookings = getMatchingBookings(reg)
-    return [...new Set(matchingBookings.map(b => b.date))].sort()
-  }
-
-  const handleNavigateToMatchingDate = () => {
-    const matchingDates = getMatchingDates(searchReg)
-    if (matchingDates.length === 0) return
-    const nextIndex = currentMatchIndex % matchingDates.length
-    const targetDateStr = matchingDates[nextIndex]
-    const [year, month, day] = targetDateStr.split('-').map(Number)
-    const targetDate = new Date(year, month - 1, day)
-    targetDate.setHours(0, 0, 0, 0)
-
-    // Navigate big calendar if in calendar view
-    if (calendarRef.current) {
-      calendarRef.current.navigateToDate(targetDate)
-    }
-
-    // In today/upcoming view: select the date + drive mini calendar to that month
-    if (viewMode === 'today' || viewMode === 'upcoming') {
-      setSelectedDate(targetDate)
-      setMiniCalendarFocusDate(new Date(year, month - 1, 1))
-      setTodayViewFilter('today')
-      if (viewMode !== 'today') setViewMode('today')
-    }
-
-    setCurrentMatchIndex(nextIndex + 1)
-  }
+  // Days to highlight in the calendar while searching.
+  const matchingDates = [...new Set(
+    mergedBookings
+      .filter(b => b.status !== 'cancelled' && regMatches(b.registration, searchReg))
+      .map(b => b.date),
+  )]
 
   // ─── Statistics ─────────────────────────────────────────────────────────────
-  const totalBookings = mergedBookings.length
-  const scheduledBookings = mergedBookings.filter(b => b.status === 'scheduled').length
-  const checkedInToGarageBookings = mergedBookings.filter(b => b.status === 'checked_in_to_garage').length
-  const completedBookings = mergedBookings.filter(b => b.status === 'completed').length
+  const todayStr = toDateStr(new Date())
+  const todaysJobs = mergedBookings.filter(b =>
+    b.date === todayStr && b.status !== 'cancelled' && !b.carriedForward &&
+    b.registration !== LUNCH_REG && !b.id.startsWith('garage-'))
+  const overdueCount = mergedBookings.filter(b => isOverdueJob(b, todayStr)).length
+  const atGarageCount = mergedBookings.filter(b => isOpenJob(b) && isGarageEntry(b)).length
   // 🧾 Completed jobs awaiting an invoice (clean-slate: pre-existing completed
   // jobs were marked no_invoice_needed by migration 0040, so only jobs
   // completed from now on surface here).
@@ -1350,19 +1337,12 @@ export function ServiceBookingsContent() {
       toast.error('Could not download the not-invoiced jobs')
     }
   }
-  const externalBookings = mergedBookings.filter(b => b.isExternalProvider).length
 
-  // Upcoming bookings (future, not completed/cancelled) for the right-panel mini list
-  const todayStr = toDateStr(new Date())
+  // Next few bookings for the side panel
   const upcomingBookings = mergedBookings
-    .filter(b => b.date > todayStr && b.status !== 'cancelled' && b.status !== 'completed')
+    .filter(b => isOpenJob(b) && b.date > todayStr)
     .sort((a, b) => a.date.localeCompare(b.date) || (a.timeSlot || '').localeCompare(b.timeSlot || ''))
     .slice(0, 5)
-
-  const matchingDates = getMatchingDates(searchReg)
-  const currentlyShowingIndex = currentMatchIndex > 0
-    ? ((currentMatchIndex - 1) % matchingDates.length) + 1
-    : 0
 
   // ─── Loading state ──────────────────────────────────────────────────────────
   // Wait for branches too — the bay count comes from the current branch, so
@@ -1384,291 +1364,203 @@ export function ServiceBookingsContent() {
   }
 
   // ─── Render ───────────────────────────────────────────────────────────────
+  const tabs: Array<{ key: typeof viewMode; label: string; icon: typeof Wrench; count?: number }> = [
+    { key: 'today', label: g('tabWorkshop'), icon: Wrench },
+    { key: 'upcoming', label: t('serviceBookings.content.viewModeUpcoming'), icon: ListChecks },
+    { key: 'calendar', label: t('serviceBookings.content.viewModeCalendar'), icon: CalendarDays },
+    { key: 'history', label: g('tabHistory'), icon: History },
+  ]
+  const tiles = [
+    {
+      key: 'today', label: g('today'), value: todaysJobs.length,
+      sub: g('statDone', { count: todaysJobs.filter(b => b.status === 'completed').length }),
+      onClick: () => { showWorkshopDay(new Date()); setWorkshopTabView('list') },
+    },
+    {
+      key: 'overdue', label: g('stillOpen'), value: overdueCount, sub: g('statOverdueSub'),
+      onClick: () => openUpcoming('overdue'),
+    },
+    {
+      key: 'garage', label: g('atGarage'), value: atGarageCount, sub: g('statGarageSub'),
+      onClick: () => openUpcoming('garage'),
+    },
+    {
+      key: 'notInvoiced', label: t('serviceBookings.invoice.notInvoiced'), value: notInvoicedBookings, sub: g('statNotInvoicedSub'),
+      onClick: () => { setHistoryStatus('notInvoiced'); openTab('history') },
+      onDownload: handleDownloadNotInvoiced,
+    },
+  ]
+  const cardActions = {
+    onMarkCompleted: handleMarkCompleted,
+    onReturnFromGarage: handleReturnFromGarage,
+    onCheckInToGarage: handleCheckInToGarage,
+    onBookingEdit: handleEditBooking,
+    onBookingDelete: handleDeleteBooking,
+  }
+  // The search takes over the page, except where that would throw work away or
+  // hide the matches: a half-filled booking stays open underneath, and so does
+  // the calendar with its highlighted days.
+  const showSearch = regKey(searchReg).length >= MIN_REG_SEARCH
+  const searchCoversPage = showSearch && pageMode === 'browse' && viewMode !== 'calendar'
+  const browsing = pageMode === 'browse' && !searchCoversPage
+
   return (
-    <div className="flex flex-col gap-2 px-4 sm:px-6 lg:px-8 pt-2 pb-6 sm:pt-6">
+    <div className="flex flex-col gap-4 px-4 sm:px-6 lg:px-8 pt-3 pb-8 sm:pt-6">
 
-      {/* ══════════════════════════════════════════════════════════════════════
-          TOP BAR: Title + Search + View Toggles + Book button
-      ══════════════════════════════════════════════════════════════════════ */}
-
-      {/* ── Mobile toolbar (sm:hidden): 3 compact rows ── */}
-      <div className="sm:hidden flex flex-col gap-2">
-        {/* Row 1: title + ⋮ menu (Working Report / Calendar / Refresh) */}
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <h1 className="text-xl font-bold text-gray-900 dark:text-white leading-tight truncate">
-              {t('serviceBookings.content.pageTitle')}
-            </h1>
-            {branchName && (
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 truncate">{branchName}</p>
-            )}
-          </div>
-          <ToolbarKebab
-            isAdmin={isAdmin}
-            refreshing={isRefreshing || bookingsLoading}
-            onWorkingReport={() => setShowWorkingReport(true)}
-            onCalendar={() => { setViewMode('calendar'); setPageMode('browse') }}
-            onRefresh={handleRefresh}
-            labels={{
-              menu: t('serviceBookings.content.moreMenu'),
-              workingReport: t('serviceBookings.content.workingReportButton'),
-              calendar: t('serviceBookings.content.viewModeCalendar'),
-              refresh: t('serviceBookings.common.refresh'),
-            }}
-          />
-        </div>
-
-        {/* Row 2: Today / Upcoming toggle + Book */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center bg-gray-100 dark:bg-gray-800 rounded-lg p-0.5 gap-0.5">
-            {(['today', 'upcoming'] as const).map(key => (
-              <button
-                key={key}
-                onClick={() => {
-                  setViewMode(key)
-                  setPageMode('browse')
-                  if (key === 'today') {
-                    const now = new Date()
-                    now.setHours(0, 0, 0, 0)
-                    setSelectedDate(now)
-                    setMiniCalendarFocusDate(new Date(now.getFullYear(), now.getMonth(), 1))
-                    setTodayViewFilter('workshop')
-                  }
-                }}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all whitespace-nowrap ${
-                  viewMode === key
-                    ? key === 'today'
-                      ? 'bg-[#025940] text-white shadow-sm'
-                      : 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm'
-                    : 'text-gray-600 dark:text-gray-400'
-                }`}
-              >
-                {key === 'today'
-                  ? t('serviceBookings.content.viewModeToday')
-                  : t('serviceBookings.content.viewModeUpcoming')}
-              </button>
-            ))}
-          </div>
-          <button
-            onClick={() => {
-              setEditingBooking(null)
-              setPageMode('new-booking')
-            }}
-            className={`flex items-center gap-1.5 ${
-              pageMode === 'new-booking'
-                ? 'bg-[#9fd93a] ring-2 ring-[#025940]/40'
-                : 'bg-[#b3f243] hover:bg-[#9fd93a]'
-            } text-[#012619] text-sm font-bold px-4 py-1.5 rounded-lg transition-colors shadow-sm whitespace-nowrap`}
-          >
-            <Plus className="w-4 h-4" />
-            {pageMode === 'new-booking'
-              ? t('serviceBookings.content.bookButtonInProgress')
-              : t('serviceBookings.content.bookButton')}
-          </button>
-        </div>
-
-        {/* Row 3: search */}
-        <div className="relative">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
-          <input
-            type="text"
-            value={searchReg}
-            onChange={e => setSearchReg(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && handleNavigateToMatchingDate()}
-            placeholder={t('serviceBookings.content.searchPlaceholder')}
-            className="w-full pl-8 pr-7 py-1.5 text-sm border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#025940]/40 focus:border-[#025940]"
-          />
-          {searchReg && (
-            <button
-              onClick={() => setSearchReg('')}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
-            >
-              ×
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* ── Desktop / tablet toolbar (sm+): original single row, unchanged ── */}
-      <div className="hidden sm:flex sm:flex-row sm:items-center gap-3">
-
-        {/* Left: title + branch */}
-        <div className="flex-shrink-0">
-          <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white leading-tight">
+      {/* ── Header: title, reg search, actions ── */}
+      <header className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <div className="min-w-0 mr-auto sm:mr-0">
+          <h1 className="text-xl sm:text-2xl font-bold leading-tight text-[#012619] dark:text-white truncate">
             {t('serviceBookings.content.pageTitle')}
           </h1>
-          {branchName && (
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{branchName}</p>
-          )}
+          {branchName && <p className="text-sm text-[#5b6f65] dark:text-gray-400 truncate">{branchName}</p>}
         </div>
 
-        {/* Centre: search */}
-        <div className="flex-1 flex items-center gap-2">
-          <div className="relative flex-1 max-w-xs">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
+        {/* A number plate you can type into: full width on phones. */}
+        <div className="order-last sm:order-none w-full sm:w-auto sm:flex-1 sm:max-w-md">
+          <div className={`flex h-12 overflow-hidden rounded-xl border-2 border-[#012619] dark:border-[#72A68E] transition-colors focus-within:ring-4 focus-within:ring-[#025940]/20 dark:focus-within:ring-[#72A68E]/25 ${
+            searchReg ? 'bg-[#f6d33c]' : 'bg-white dark:bg-gray-800'
+          }`}>
+            <span className="w-11 flex-shrink-0 flex items-center justify-center bg-[#012619] text-[#b3f243]">
+              <Search className="w-5 h-5" aria-hidden />
+            </span>
             <input
               type="text"
               value={searchReg}
               onChange={e => setSearchReg(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && handleNavigateToMatchingDate()}
-              placeholder={t('serviceBookings.content.searchPlaceholder')}
-              className="w-full pl-8 pr-7 py-1.5 text-sm border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#025940]/40 focus:border-[#025940]"
+              onKeyDown={e => { if (e.key === 'Escape') setSearchReg('') }}
+              placeholder={g('searchPlaceholder')}
+              aria-label={g('searchPlaceholder')}
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              className={`min-w-0 flex-1 bg-transparent px-3 border-0 !shadow-none !outline-none focus:ring-0 ${
+                searchReg
+                  ? 'font-mono text-xl font-bold uppercase tracking-[0.06em] text-[#1a1a1a]'
+                  : 'text-[15px] text-[#012619] dark:text-white placeholder:text-[#5b6f65] dark:placeholder:text-gray-400'
+              }`}
             />
             {searchReg && (
               <button
+                type="button"
                 onClick={() => setSearchReg('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                aria-label={g('clearSearch')}
+                className={`w-11 flex-shrink-0 flex items-center justify-center text-[#1a1a1a] hover:bg-black/10 ${FOCUS}`}
               >
-                ×
+                <X className="w-5 h-5" />
               </button>
             )}
           </div>
-
-          {/* Search result badges */}
-          {searchReg && (
-            <div className="flex items-center gap-2 text-sm">
-              <Badge variant="secondary" className="flex items-center gap-1 whitespace-nowrap">
-                <Car className="w-3 h-3" />
-                {t('serviceBookings.content.searchMatchesBadge', { count: getMatchingBookings(searchReg).length })}
-              </Badge>
-              {matchingDates.length > 0 && (
-                <Badge
-                  variant="outline"
-                  className="flex items-center gap-1 text-[#025940] border-[#72A68E] cursor-pointer hover:bg-[#72A68E]/20 hover:border-[#025940] transition-all duration-200 hover:shadow-md active:scale-95 whitespace-nowrap"
-                  onClick={handleNavigateToMatchingDate}
-                  title={t('serviceBookings.content.searchNavigateTitle', { current: currentlyShowingIndex, total: matchingDates.length })}
-                >
-                  <Calendar className="w-3 h-3" />
-                  <span className="select-none">{matchingDates.length} {matchingDates.length === 1 ? t('serviceBookings.content.searchDaysSingular') : t('serviceBookings.content.searchDaysPlural')}</span>
-                  {matchingDates.length > 1 && (
-                    <>
-                      <span className="text-xs opacity-70 select-none">({currentlyShowingIndex}/{matchingDates.length})</span>
-                      <ChevronRight className="w-3 h-3 transition-transform hover:translate-x-0.5" />
-                    </>
-                  )}
-                </Badge>
-              )}
-            </div>
-          )}
         </div>
 
-        {/* Right: view toggles + refresh + Book */}
-        <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
-          {/* View mode buttons */}
-          <div className="flex items-center bg-gray-100 dark:bg-gray-800 rounded-lg p-0.5 gap-0.5">
-            {([
-              { key: 'today' as const, label: t('serviceBookings.content.viewModeToday') },
-              { key: 'upcoming' as const, label: t('serviceBookings.content.viewModeUpcoming') },
-              { key: 'calendar' as const, label: t('serviceBookings.content.viewModeCalendar') },
-            ]).map(({ key, label }) => (
-              <button
-                key={key}
-                onClick={() => {
-                  setViewMode(key)
-                  setPageMode('browse')
-                  // Clicking "Today" resets to actual current day
-                  if (key === 'today') {
-                    const now = new Date()
-                    now.setHours(0, 0, 0, 0)
-                    setSelectedDate(now)
-                    setMiniCalendarFocusDate(new Date(now.getFullYear(), now.getMonth(), 1))
-                    setTodayViewFilter('workshop')
-                  }
-                }}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all whitespace-nowrap ${
-                  viewMode === key
-                    ? key === 'today'
-                      ? 'bg-[#025940] text-white shadow-sm'
-                      : 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm'
-                    : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {/* Refresh */}
-          <button
-            onClick={handleRefresh}
-            disabled={isRefreshing || bookingsLoading}
-            className="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors disabled:opacity-50"
-            title={t('serviceBookings.common.refresh')}
-          >
-            <RefreshCw className={`w-4 h-4 ${isRefreshing || bookingsLoading ? 'animate-spin' : ''}`} />
-          </button>
-
-          {/* 📊 Working Report — admin-only. Hidden for members & mechanics. */}
-          {isAdmin && (
+        <div className="flex items-center gap-2 sm:ml-auto">
+          <div className="hidden sm:flex items-center gap-2">
             <button
-              onClick={() => setShowWorkingReport(true)}
-              className="flex items-center gap-1.5 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-[#025940] dark:text-[#72A68E] text-xs font-bold px-3 py-1.5 rounded-lg transition-colors border border-[#72A68E]/40 whitespace-nowrap"
-              title={t('serviceBookings.content.workingReportButtonTitle')}
+              type="button"
+              onClick={handleRefresh}
+              disabled={isRefreshing || bookingsLoading}
+              title={t('serviceBookings.common.refresh')}
+              aria-label={t('serviceBookings.common.refresh')}
+              className={`h-10 w-10 inline-flex items-center justify-center rounded-xl text-[#4a5e54] dark:text-gray-300 hover:bg-[#e1eae5] dark:hover:bg-gray-700 transition-colors disabled:opacity-50 ${FOCUS}`}
             >
-              <BarChart3 className="w-3.5 h-3.5" />
-              {t('serviceBookings.content.workingReportButton')}
+              <RefreshCw className={`w-4 h-4 ${isRefreshing || bookingsLoading ? 'animate-spin' : ''}`} />
+            </button>
+            {/* 📊 Working Report — admin-only. Hidden for members & mechanics. */}
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setShowWorkingReport(true)}
+                title={t('serviceBookings.content.workingReportButtonTitle')}
+                className={`${BTN_QUIET} bg-white dark:bg-gray-800`}
+              >
+                <BarChart3 className="w-4 h-4" aria-hidden />
+                {t('serviceBookings.content.workingReportButton')}
+              </button>
+            )}
+          </div>
+          {/* + Book — opens the workspace (form + schedule). Owner / Garage
+              Manager only; the save handlers enforce the same rule. */}
+          {canManageBookings && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingBooking(null)
+                setPageMode('new-booking')
+              }}
+              className={`h-10 px-5 inline-flex items-center gap-2 rounded-xl text-sm font-bold text-[#012619] whitespace-nowrap transition-colors ${FOCUS} ${
+                pageMode === 'new-booking' ? 'bg-[#9fd93a] ring-2 ring-[#025940]/40' : 'bg-[#b3f243] hover:bg-[#9fd93a]'
+              }`}
+            >
+              <Plus className="w-4 h-4" aria-hidden />
+              {pageMode === 'new-booking' ? t('serviceBookings.content.bookButtonInProgress') : t('serviceBookings.content.bookButton')}
             </button>
           )}
-
-          {/* + Book — opens the 3-column workspace (form + workshop schedule
-              grid + rules panel). Owner / Garage Manager only; editing an
-              existing booking still opens the old modal via handleEditBooking. */}
-          {canManageBookings && (
-          <button
-            onClick={() => {
-              setEditingBooking(null)
-              setPageMode('new-booking')
-            }}
-            className={`flex items-center gap-1.5 ${
-              pageMode === 'new-booking'
-                ? 'bg-[#9fd93a] ring-2 ring-[#025940]/40'
-                : 'bg-[#b3f243] hover:bg-[#9fd93a]'
-            } text-[#012619] text-sm font-bold px-4 py-1.5 rounded-lg transition-colors shadow-sm whitespace-nowrap`}
-          >
-            <Plus className="w-4 h-4" />
-            {pageMode === 'new-booking' ? t('serviceBookings.content.bookButtonInProgress') : t('serviceBookings.content.bookButton')}
-          </button>
-          )}
+          <div className="sm:hidden">
+            <ToolbarKebab
+              isAdmin={isAdmin}
+              refreshing={isRefreshing || bookingsLoading}
+              onWorkingReport={() => setShowWorkingReport(true)}
+              onRefresh={handleRefresh}
+              labels={{
+                menu: t('serviceBookings.content.moreMenu'),
+                workingReport: t('serviceBookings.content.workingReportButton'),
+                refresh: t('serviceBookings.common.refresh'),
+              }}
+            />
+          </div>
         </div>
-      </div>
+      </header>
 
-      {/* ══════════════════════════════════════════════════════════════════════
-          STATS BAR: 4 stat cards — hidden on mobile to maximise vertical space
-      ══════════════════════════════════════════════════════════════════════ */}
-      <div className="hidden sm:grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        {[
-          { label: t('serviceBookings.content.statsTotal'),      value: totalBookings,             bg: 'bg-[#025940]/8 dark:bg-[#025940]/20',   color: 'text-[#025940] dark:text-[#72A68E]', img: '/total.svg'  },
-          { label: t('serviceBookings.content.statsScheduled'),  value: scheduledBookings,         bg: 'bg-[#72A68E]/15 dark:bg-[#72A68E]/10',  color: 'text-[#025940] dark:text-[#72A68E]', img: '/appointments.svg' },
-          { label: t('serviceBookings.content.statsCompleted'),  value: completedBookings,         bg: 'bg-[#b3f243]/20 dark:bg-[#b3f243]/10',  color: 'text-[#012619] dark:text-[#b3f243]', img: '/completed.svg' },
-          { label: t('serviceBookings.content.statsAtGarage'),  value: checkedInToGarageBookings, bg: 'bg-[#025940]/5 dark:bg-[#025940]/15',   color: 'text-[#025940] dark:text-[#72A68E]', img: '/external.svg'    },
-          { label: t('serviceBookings.invoice.notInvoiced'),   value: notInvoicedBookings,       bg: 'bg-amber-100/70 dark:bg-amber-900/20',  color: 'text-amber-700 dark:text-amber-300', img: '',               onDownload: handleDownloadNotInvoiced },
-        ].map(({ label, value, bg, color, img, onDownload }: { label: string; value: number; bg: string; color: string; img: string; onDownload?: () => void }) => (
-          <div
-            key={label}
-            onClick={onDownload}
-            role={onDownload ? 'button' : undefined}
-            title={onDownload ? 'Download all not-invoiced jobs (Excel)' : undefined}
-            className={`flex items-center gap-3 px-4 py-3 rounded-xl ${bg} border border-[#025940]/20 dark:border-[#025940]/40 ${onDownload ? 'cursor-pointer hover:brightness-95 transition' : ''}`}
-          >
-            {img && (
-              <img
-                src={img}
-                alt={label}
-                className="w-8 h-8 object-contain flex-shrink-0"
-              />
-            )}
-            <div>
-              <div className={`text-xl font-bold ${color} leading-none`}>{value}</div>
-              <div className="text-[10px] font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mt-0.5">
-                {label}
-              </div>
-            </div>
-            {onDownload && (
-              <Download className={`w-4 h-4 ml-auto flex-shrink-0 ${color}`} />
+      {/* ── Today's numbers. Each one opens the jobs behind it. Hidden on
+          phones to keep the schedule near the top. ── */}
+      <div className="hidden sm:grid grid-cols-2 lg:grid-cols-4 overflow-hidden rounded-2xl border border-[#dfe7e3] dark:border-gray-700 bg-[#dfe7e3] dark:bg-gray-700 gap-px">
+        {tiles.map(tile => (
+          <div key={tile.key} className="relative flex items-center gap-3 px-5 py-3.5 bg-white dark:bg-gray-800 hover:bg-[#f6f9f7] dark:hover:bg-gray-700/60 transition-colors">
+            <span className={`min-w-[2ch] text-[28px] font-bold leading-none tabular-nums ${
+              tile.value > 0 && (tile.key === 'overdue' || tile.key === 'notInvoiced')
+                ? 'text-amber-700 dark:text-amber-300'
+                : 'text-[#012619] dark:text-white'
+            }`}>
+              {tile.value}
+            </span>
+            <button type="button" onClick={tile.onClick}
+              className={`min-w-0 flex-1 text-left rounded after:absolute after:inset-0 ${FOCUS}`}>
+              <span className="block truncate text-sm font-semibold text-[#012619] dark:text-white">{tile.label}</span>
+              <span className="block truncate text-[13px] text-[#5b6f65] dark:text-gray-400">{tile.sub}</span>
+            </button>
+            {tile.onDownload && (
+              <button type="button" onClick={tile.onDownload}
+                title={g('downloadNotInvoiced')} aria-label={g('downloadNotInvoiced')}
+                className={`relative z-10 h-9 w-9 flex-shrink-0 inline-flex items-center justify-center rounded-lg text-[#025940] dark:text-[#72A68E] hover:bg-[#e4ece8] dark:hover:bg-gray-600 transition-colors ${FOCUS}`}>
+                <Download className="w-4 h-4" />
+              </button>
             )}
           </div>
         ))}
       </div>
+
+      {/* ── Tabs ── */}
+      <nav className="flex border-b border-[#cfdad4] dark:border-gray-700 sm:gap-2" aria-label={t('serviceBookings.content.pageTitle')}>
+        {tabs.map(({ key, label, icon: Icon }) => {
+          const active = browsing && viewMode === key
+          return (
+            <button
+              key={key}
+              type="button"
+              aria-current={active ? 'page' : undefined}
+              onClick={() => (key === 'today' ? showWorkshopDay(new Date()) : key === 'upcoming' ? openUpcoming('all') : openTab(key))}
+              className={`-mb-px flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-1 sm:px-4 h-11 border-b-[3px] text-[13px] sm:text-[15px] font-semibold whitespace-nowrap transition-colors ${FOCUS} ${
+                active
+                  ? 'border-[#025940] dark:border-[#b3f243] text-[#012619] dark:text-white'
+                  : 'border-transparent text-[#5b6f65] dark:text-gray-400 hover:text-[#012619] dark:hover:text-white hover:border-[#b9cbc2]'
+              }`}
+            >
+              <Icon className="hidden sm:block w-4 h-4" aria-hidden />
+              {label}
+            </button>
+          )
+        })}
+      </nav>
 
       {/* Error state */}
       {error && (
@@ -1679,13 +1571,26 @@ export function ServiceBookingsContent() {
         </Card>
       )}
 
-      {/* ══════════════════════════════════════════════════════════════════════
-          MAIN CONTENT AREA
-      ══════════════════════════════════════════════════════════════════════ */}
+      {/* ── REG SEARCH ─────────────────────────────────────────────────────── */}
+      {showSearch && (
+        <VehicleSearchPanel
+          search={searchReg}
+          organizationId={organizationId}
+          vehicles={vehicles}
+          bookings={mergedBookings}
+          bayNames={currentBayNames}
+          onOpenBooking={setDetailsBooking}
+          onOpenDay={handleOpenDay}
+          onBook={canManageBookings ? handleBookVehicle : undefined}
+        />
+      )}
 
-      {/* ── 🆕 BOOKING WORKSPACE (replaces modal for create flow) ──────────── */}
+      {/* ── BOOKING WORKSPACE (create + edit) ──────────────────────────────── */}
       {pageMode === 'new-booking' && (
         <BookingWorkspace
+          // "Book this vehicle" starts a fresh form.
+          key={prefill?.id ?? 'blank'}
+          prefillVehicle={prefill?.vehicle}
           bookings={mergedBookings}
           vehicles={vehicles}
           bayCount={currentBayCount}
@@ -1697,6 +1602,7 @@ export function ServiceBookingsContent() {
           onUpdate={handleWorkspaceUpdate}
           onClose={() => {
             setPageMode('browse')
+            setPrefill(null)
             setWorkspaceEditingBooking(null)
             setEditingBooking(null)
             setCarryOverBooking(null)
@@ -1708,35 +1614,26 @@ export function ServiceBookingsContent() {
         />
       )}
 
-      {/* ── TODAY VIEW ─────────────────────────────────────────────────────── */}
-      {pageMode === 'browse' && viewMode === 'today' && (
+      {/* ── WORKSHOP ───────────────────────────────────────────────────────── */}
+      {browsing && viewMode === 'today' && (
         <div className="flex flex-col lg:flex-row gap-4">
-
-          {/* Left: Today agenda */}
-          <div className="flex-1 min-w-0 bg-white dark:bg-gray-800/50 rounded-2xl border border-gray-100 dark:border-gray-700 p-4 sm:p-5 shadow-sm">
+          <div className="flex-1 min-w-0">
             <ServiceTodayView
               selectedDate={selectedDate}
+              onDateChange={setSelectedDate}
               bookings={mergedBookings}
-              onMarkCompleted={handleMarkCompleted}
-              onStartBooking={handleStartBooking}
-              onReturnFromGarage={handleReturnFromGarage}
-              onCheckInToGarage={handleCheckInToGarage}
-              onBookingEdit={handleEditBooking}
-              onBookingDelete={handleDeleteBooking}
-              onAddBooking={(date) => {
-                setSelectedDateForModal(date)
-                setEditingBooking(null)
-                setShowBookingModal(true)
-              }}
-              viewFilter={todayViewFilter}
-              onViewFilterChange={setTodayViewFilter}
-              // 🏭 Workshop sub-view: bay × time grid for the selected date.
-              // View-only — clicking a booking opens the edit modal, drag /
-              // resize updates Firestore, empty cells are inert (use the
-              // page's "+ Book" button to create new bookings).
-              workshopContent={
-                <div className="flex flex-col h-full bg-white dark:bg-gray-800 rounded-b-2xl overflow-hidden">
+              view={workshopTabView}
+              onViewChange={setWorkshopTabView}
+              allowWeek={isWideScreen}
+              bayNames={currentBayNames}
+              {...cardActions}
+              // 🏭 Bay × time grid for the selected date. Clicking a booking
+              // opens its details, drag / resize reschedules it, and an empty
+              // cell offers a lunch break.
+              schedule={
+                <div className="flex flex-col">
                   <WorkshopGridFilters
+                    hideDateNav
                     selectedDate={selectedDate}
                     onDateChange={setSelectedDate}
                     bayCount={currentBayCount}
@@ -1748,38 +1645,15 @@ export function ServiceBookingsContent() {
                     partsFilter={workshopPartsFilter}
                     onPartsFilterChange={setWorkshopPartsFilter}
                   />
-                  {/* Day | Week — Week is a tablet/desktop-only planning
-                      overview; the toggle is hidden on phones and the
-                      >=768px guard forces 'day' there. */}
-                  {isWideScreen && (
-                    <div className="hidden md:flex items-center gap-1 px-3 sm:px-4 py-1 border-b border-gray-100 dark:border-gray-700">
-                      {(['day', 'week'] as const).map((v) => (
-                        <button
-                          key={v}
-                          type="button"
-                          onClick={() => setWorkshopView(v)}
-                          className={`px-3 py-1 rounded-md text-xs font-black transition-all ${
-                            workshopView === v
-                              ? 'bg-[#025940] text-white shadow-sm'
-                              : 'text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300'
-                          }`}
-                        >
-                          {v === 'day' ? t('serviceBookings.today.workshopDayToggle') : t('serviceBookings.today.workshopWeekToggle')}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  {/* 📡 NASDAQ-style ticker for external-provider bookings on
-                      the selected day. External jobs have no bay column, so
-                      they'd otherwise be invisible in workshop view. Hidden
-                      automatically when there are none. Click a chip to open
-                      the booking details modal. */}
+                  {/* 📡 External-provider bookings on the selected day. They
+                      have no bay column, so they'd otherwise be invisible
+                      here. Hidden when there are none. */}
                   <ExternalBookingsTicker
                     bookings={mergedBookings}
                     selectedDate={selectedDate}
                     onBookingClick={setDetailsBooking}
                   />
-                  {workshopView === 'week' && isWideScreen ? (
+                  {workshopTabView === 'week' ? (
                     <WorkshopWeekGrid
                       selectedDate={selectedDate}
                       bookings={mergedBookings}
@@ -1790,7 +1664,7 @@ export function ServiceBookingsContent() {
                       onPickDate={setSelectedDate}
                       onOpenDay={(d) => {
                         setSelectedDate(d)
-                        setWorkshopView('day')
+                        setWorkshopTabView('day')
                       }}
                       onBookingEdit={(b) => {
                         if (b.id.startsWith('garage-')) return
@@ -1800,65 +1674,62 @@ export function ServiceBookingsContent() {
                       }}
                     />
                   ) : (
-                  <div className="flex-1 overflow-auto">
-                    <WorkshopScheduleGrid
-                      selectedDate={selectedDate}
-                      bookings={mergedBookings}
-                      bayCount={currentBayCount}
-                      bayNames={currentBayNames}
-                      bayFilter={workshopBayFilter}
-                      mechanicFilter={workshopMechanicFilter}
-                      partsFilter={workshopPartsFilter}
-                      formSelection={{
-                        serviceBay: null,
-                        timeSlot: null,
-                        slotCount: 1,
-                        isExternalProvider: false,
-                      }}
-                      // 🍴 Empty-cell click / drag-select → stage a lunch
-                      // break and ask for confirmation (so a stray tap
-                      // can't create one). Single click = 30 min, drag =
-                      // N×30 min.
-                      onCellClick={(bay, timeSlot, slotCount) =>
-                        setPendingLunch({ bay, timeSlot, slotCount: slotCount ?? 1 })
-                      }
-                      // Block click → details modal (read-only summary;
-                      // Edit jumps to workspace edit mode, Delete removes).
-                      onBookingClick={setDetailsBooking}
-                      onBookingUpdate={canManageBookings ? handleBookingDragUpdate : undefined}
-                      customers={customers}
-                    />
-                  </div>
+                    <div className="flex-1 overflow-auto">
+                      <WorkshopScheduleGrid
+                        selectedDate={selectedDate}
+                        bookings={mergedBookings}
+                        bayCount={currentBayCount}
+                        bayNames={currentBayNames}
+                        bayFilter={workshopBayFilter}
+                        mechanicFilter={workshopMechanicFilter}
+                        partsFilter={workshopPartsFilter}
+                        formSelection={{
+                          serviceBay: null,
+                          timeSlot: null,
+                          slotCount: 1,
+                          isExternalProvider: false,
+                        }}
+                        // 🍴 Empty-cell click / drag-select → stage a lunch
+                        // break and ask for confirmation (so a stray tap
+                        // can't create one). Single click = 30 min, drag =
+                        // N×30 min.
+                        onCellClick={(bay, timeSlot, slotCount) =>
+                          setPendingLunch({ bay, timeSlot, slotCount: slotCount ?? 1 })
+                        }
+                        // Block click → details modal (read-only summary;
+                        // Edit jumps to workspace edit mode, Delete removes).
+                        onBookingClick={setDetailsBooking}
+                        onBookingUpdate={canManageBookings ? handleBookingDragUpdate : undefined}
+                        customers={customers}
+                      />
+                    </div>
                   )}
                 </div>
               }
             />
           </div>
 
-          {/* Right: Mini calendar + Upcoming list */}
-          <div className="w-full lg:w-[280px] flex-shrink-0 flex flex-col gap-4">
-
-            {/* Mini calendar — clicking a day selects it and shows bookings */}
+          {/* Right: mini calendar + next bookings */}
+          <aside className="w-full lg:w-[280px] flex-shrink-0 flex flex-col gap-4">
             <MiniCalendar
               selectedDate={selectedDate}
               bookings={mergedBookings}
-              onDateSelect={handleMiniCalendarDateSelect}
+              onDateSelect={showWorkshopDay}
               focusDate={miniCalendarFocusDate}
             />
-
-            {/* Upcoming mini list */}
-            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-sm font-bold text-gray-900 dark:text-white">{t('serviceBookings.content.upcomingPanelTitle')}</span>
+            <div className={`${PANEL} p-4`}>
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[15px] font-bold text-[#012619] dark:text-white">{t('serviceBookings.content.upcomingPanelTitle')}</span>
                 <button
-                  onClick={() => setViewMode('upcoming')}
-                  className="text-[11px] text-[#025940] dark:text-[#72A68E] font-medium hover:underline"
+                  type="button"
+                  onClick={() => openUpcoming('all')}
+                  className={`text-[13px] text-[#025940] dark:text-[#72A68E] font-semibold hover:underline rounded ${FOCUS}`}
                 >
                   {t('serviceBookings.content.upcomingPanelAllLink')}
                 </button>
               </div>
               {upcomingBookings.length === 0 ? (
-                <p className="text-xs text-gray-400 text-center py-4">{t('serviceBookings.content.upcomingPanelEmpty')}</p>
+                <p className="text-sm text-[#5b6f65] dark:text-gray-400 py-4">{t('serviceBookings.content.upcomingPanelEmpty')}</p>
               ) : (
                 <div>
                   {upcomingBookings.map(b => (
@@ -1872,49 +1743,35 @@ export function ServiceBookingsContent() {
                 </div>
               )}
             </div>
-          </div>
+          </aside>
         </div>
       )}
 
-      {/* ── UPCOMING VIEW ──────────────────────────────────────────────────── */}
-      {pageMode === 'browse' && viewMode === 'upcoming' && (
+      {/* ── UPCOMING ───────────────────────────────────────────────────────── */}
+      {browsing && viewMode === 'upcoming' && (
         <div className="flex flex-col lg:flex-row gap-4">
-          <div className="flex-1 min-w-0 bg-white dark:bg-gray-800/50 rounded-2xl border border-gray-100 dark:border-gray-700 p-4 sm:p-5 shadow-sm">
-            <ServiceTodayView
-              selectedDate={selectedDate}
+          <div className="flex-1 min-w-0">
+            <UpcomingView
               bookings={mergedBookings}
-              onMarkCompleted={handleMarkCompleted}
-              onStartBooking={handleStartBooking}
-              onReturnFromGarage={handleReturnFromGarage}
-              onCheckInToGarage={handleCheckInToGarage}
-              onBookingEdit={handleEditBooking}
-              onBookingDelete={handleDeleteBooking}
-              onAddBooking={(date) => {
-                setSelectedDateForModal(date)
-                setEditingBooking(null)
-                setShowBookingModal(true)
-              }}
-              viewFilter="all"
-              onViewFilterChange={() => {}}
+              bayNames={currentBayNames}
+              filter={upcomingFilter}
+              onFilterChange={setUpcomingFilter}
+              {...cardActions}
             />
           </div>
-          <div className="w-full lg:w-[280px] flex-shrink-0">
+          <aside className="w-full lg:w-[280px] flex-shrink-0">
             <MiniCalendar
               selectedDate={selectedDate}
               bookings={mergedBookings}
-              onDateSelect={(date) => {
-                setSelectedDate(date)
-                setViewMode('today')
-                setTodayViewFilter('workshop')
-              }}
+              onDateSelect={showWorkshopDay}
               focusDate={miniCalendarFocusDate}
             />
-          </div>
+          </aside>
         </div>
       )}
 
-      {/* ── CALENDAR VIEW ──────────────────────────────────────────────────── */}
-      {pageMode === 'browse' && viewMode === 'calendar' && (
+      {/* ── CALENDAR ───────────────────────────────────────────────────────── */}
+      {browsing && viewMode === 'calendar' && (
         <ServiceCalendar
           ref={calendarRef}
           bookings={mergedBookings}
@@ -1925,21 +1782,23 @@ export function ServiceBookingsContent() {
           onCheckInToGarage={handleCheckInToGarage}
           isTimeSlotAvailable={isTimeSlotAvailable}
           getBookingsForDate={getBookingsForDate}
-          searchReg={searchReg}
+          searchReg={showSearch ? searchReg : ''}
           matchingDates={matchingDates}
           bayNames={currentBayNames}
         />
       )}
 
-      {/* ── LIST VIEW (preserved) ───────────────────────────────────────────── */}
-      {pageMode === 'browse' && viewMode === 'list' && (
-        <ServiceBookingsList
-          bookings={mergedBookings}
-          onBookingEdit={handleEditBooking}
-          onBookingDelete={handleDeleteBooking}
-          onStatusChange={handleUpdateBooking}
-          onMarkCompleted={handleMarkCompleted}
-          onCheckInToGarage={handleCheckInToGarage}
+      {/* ── HISTORY ────────────────────────────────────────────────────────── */}
+      {browsing && viewMode === 'history' && (
+        <GarageHistoryView
+          organizationId={organizationId}
+          bookings={bookings}
+          bayNames={currentBayNames}
+          status={historyStatus}
+          onStatusChange={setHistoryStatus}
+          onOpenBooking={setDetailsBooking}
+          onOpenDay={handleOpenDay}
+          onPickReg={setSearchReg}
         />
       )}
 

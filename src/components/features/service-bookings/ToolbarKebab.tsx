@@ -5,22 +5,20 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { MoreVertical, RefreshCw, BarChart3, Calendar } from 'lucide-react'
+import { MoreVertical, RefreshCw, BarChart3 } from 'lucide-react'
 
 interface ToolbarKebabProps {
   isAdmin: boolean
   refreshing: boolean
   onWorkingReport: () => void
-  onCalendar: () => void
   onRefresh: () => void
-  labels: { menu: string; workingReport: string; calendar: string; refresh: string }
+  labels: { menu: string; workingReport: string; refresh: string }
 }
 
 export function ToolbarKebab({
   isAdmin,
   refreshing,
   onWorkingReport,
-  onCalendar,
   onRefresh,
   labels,
 }: ToolbarKebabProps) {
@@ -72,15 +70,6 @@ export function ToolbarKebab({
               {labels.workingReport}
             </button>
           )}
-          <button
-            type="button"
-            role="menuitem"
-            className={itemCls}
-            onClick={() => { setOpen(false); onCalendar() }}
-          >
-            <Calendar className="w-4 h-4 text-gray-500 flex-shrink-0" />
-            {labels.calendar}
-          </button>
           <button
             type="button"
             role="menuitem"

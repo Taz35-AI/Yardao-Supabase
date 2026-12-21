@@ -49,6 +49,7 @@ import { CustomerSection } from '../modal-sections/CustomerSection'
 
 import type { VehicleMatch } from '@/types/serviceBookingTypes'
 import type { FormSelection } from './WorkshopScheduleGrid'
+import type { PrefillVehicle } from '../garage/VehicleSearchPanel'
 
 export interface BookingFormPanelProps {
   /** All bookings in the org (used for slot occupancy). */
@@ -66,6 +67,8 @@ export interface BookingFormPanelProps {
    *  user re-picks them on the grid). Save calls onUpdate instead of
    *  onSubmit. When null/undefined, the form is in CREATE mode. */
   editingBooking?: ServiceBooking | null
+  /** Vehicle + contact to start a new booking with. Read once, on mount. */
+  prefillVehicle?: PrefillVehicle
   /** Optional: a bay/slot cell click in the grid pushes selection in here. */
   pendingCell?: { bay: number; timeSlot: string; slotCount: number } | null
   /** Live "what is the form planning to save right now?" — reported up to
@@ -98,6 +101,7 @@ export function BookingFormPanel({
   bayNames,
   initialDate,
   editingBooking,
+  prefillVehicle,
   pendingCell,
   onSelectionChange,
   onDateChange,
@@ -140,6 +144,13 @@ export function BookingFormPanel({
   // Initialise date from prop on mount
   useEffect(() => {
     setLocalSelectedDate(new Date(initialDate))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Runs after useServiceBookingForm's own reset-on-mount effect, so the
+  // vehicle lands on an otherwise blank form.
+  useEffect(() => {
+    if (prefillVehicle && !editingBooking) setFormData((prev) => ({ ...prev, ...prefillVehicle }))
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 

@@ -60,7 +60,7 @@ const toDate = (v: any) => (v ? new Date(v) : undefined)
 // need a type/default fix or a timestamptz → Date coercion are overridden
 // afterwards. Used by BOTH the live listener and refreshBookings so they can
 // never drift apart.
-function mapBookingRow(row: any): ServiceBooking {
+export function mapBookingRow(row: any): ServiceBooking {
   const v = toCamel<any>(row) || {}
   const workRequired: string | string[] = Array.isArray(v.workRequired)
     ? v.workRequired
@@ -103,6 +103,41 @@ function mapBookingRow(row: any): ServiceBooking {
   } as ServiceBooking
 }
 
+// 💸 The live list is bounded to a recent window instead of dragging every
+// historical completed booking into memory. Older jobs stay reachable: the
+// per-vehicle, per-customer and garage History views query on demand.
+const SB_WINDOW_DAYS = 90
+
+function bookingWindowCutoff(): string {
+  const d = new Date(Date.now() - SB_WINDOW_DAYS * 86400000)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+// The ONE query behind both the live listener and the Refresh button. It pages
+// in 1000-row chunks: PostgREST caps a single request at 1000 rows and the list
+// is sorted ascending, so a single capped request silently drops the NEWEST and
+// future bookings.
+async function fetchBookingWindow(orgId: string): Promise<ServiceBooking[]> {
+  const PAGE = 1000
+  const cutoff = bookingWindowCutoff()
+  const rows: any[] = []
+  for (let from = 0; ; from += PAGE) {
+    const { data: page, error } = await supabase
+      .from(SERVICE_BOOKINGS_TABLE)
+      .select('*')
+      .eq('organization_id', orgId)
+      .gte('date', cutoff)
+      .order('date', { ascending: true })
+      .order('time_slot', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, from + PAGE - 1)
+    if (error) throw error
+    rows.push(...(page ?? []))
+    if (!page || page.length < PAGE) break
+  }
+  return rows.map(mapBookingRow)
+}
+
 interface ModalHandler {
   showConfirmation: (options: {
     title: string
@@ -131,6 +166,7 @@ export function setServiceBookingsModalHandler(handler: ModalHandler) {
 
 export interface ServiceBookingsContextValue {
   bookings: ServiceBooking[]
+  organizationId: string | null
   loading: boolean
   error: string | null
   createBooking: (bookingData: Omit<ServiceBooking, 'id'>) => Promise<string>
@@ -308,43 +344,9 @@ export function ServiceBookingsProvider({ children }: { children: ReactNode }) {
       setLoading(true)
       setError(null)
 
-      // 💸 Bound the live listener to a recent window instead of dragging
-      // every historical completed booking into memory. Older completed jobs
-      // are still fully accessible — the per-vehicle and per-customer history
-      // features query on demand, so no UI loses data.
-      const SB_WINDOW_DAYS = 90
-      const cutoffDate = new Date(Date.now() - SB_WINDOW_DAYS * 86400000)
-      const yyyy = cutoffDate.getFullYear()
-      const mm = String(cutoffDate.getMonth() + 1).padStart(2, '0')
-      const dd = String(cutoffDate.getDate()).padStart(2, '0')
-      const cutoff = `${yyyy}-${mm}-${dd}`
-      logger.log(`📅 Service bookings window: from ${cutoff} (last ${SB_WINDOW_DAYS} days + all future)`)
-
       const fetchBookings = async () => {
         try {
-          // Page through in 1000-row chunks: PostgREST caps a single request at
-          // 1000 rows, and the 90-day window already holds ~960 bookings. With
-          // one capped request the list is sorted ascending, so it's the NEWEST
-          // and future bookings that silently fall off once the cap is hit.
-          const PAGE = 1000
-          const data: any[] = []
-          for (let from = 0; ; from += PAGE) {
-            const { data: page, error: fetchError } = await supabase
-              .from(SERVICE_BOOKINGS_TABLE)
-              .select('*')
-              .eq('organization_id', orgId)
-              .gte('date', cutoff)
-              .order('date', { ascending: true })
-              .order('time_slot', { ascending: true })
-              .order('id', { ascending: true })
-              .range(from, from + PAGE - 1)
-            if (fetchError) throw fetchError
-            data.push(...(page ?? []))
-            if (!page || page.length < PAGE) break
-          }
-
-          logger.log(`📦 Service bookings snapshot: ${data.length} documents`)
-          const mapped = (data ?? []).map(mapBookingRow)
+          const mapped = await fetchBookingWindow(orgId)
           logger.log(`🔄 Service bookings updated: ${mapped.length} bookings`)
           setBookings(mapped)
           setLoading(false)
@@ -1122,7 +1124,7 @@ export function ServiceBookingsProvider({ children }: { children: ReactNode }) {
   }
 
   const refreshBookings = async () => {
-    if (!shouldHaveActiveListener()) {
+    if (!organizationId || !shouldHaveActiveListener()) {
       logger.log('⏭️ Skipping service bookings refresh - conditions not met')
       return
     }
@@ -1131,15 +1133,7 @@ export function ServiceBookingsProvider({ children }: { children: ReactNode }) {
     setError(null)
 
     try {
-      const { data, error: fetchError } = await supabase
-        .from(SERVICE_BOOKINGS_TABLE)
-        .select('*')
-        .eq('organization_id', organizationId)
-        .order('date', { ascending: true })
-        .order('time_slot', { ascending: true })
-      if (fetchError) throw fetchError
-
-      const mapped = (data ?? []).map(mapBookingRow)
+      const mapped = await fetchBookingWindow(organizationId)
       setBookings(mapped)
       setError(null)
       logger.log(`✅ Service bookings manual refresh completed: ${mapped.length} bookings`)
@@ -1192,6 +1186,7 @@ export function ServiceBookingsProvider({ children }: { children: ReactNode }) {
 
   const value: ServiceBookingsContextValue = {
     bookings,
+    organizationId,
     loading,
     error,
     createBooking,

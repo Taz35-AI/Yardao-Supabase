@@ -14,6 +14,8 @@ import { AlertModal } from '@/components/common/Modals/AlertModal'
 import { logger } from '@/lib/logger'
 import { useT, localizeWorkRequired } from '@/lib/i18n'
 import { bayLabel } from '@/utils/serviceBookings/bayLabels'
+import { PANEL } from './garage/shared'
+import { regMatches } from '@/utils/serviceBookings/regSearch'
 
 // shared types
 import type { ServiceBooking } from '@/types/serviceBookings'
@@ -173,13 +175,13 @@ export const ServiceCalendar = forwardRef<ServiceCalendarRef, ServiceCalendarPro
 
   // Professional day names with sophisticated gradients - GREEN PALETTE
   const dayNames = [
-    { short: t('serviceBookings.day.sunShort'), full: t('serviceBookings.day.sunFull'), color: 'bg-gradient-to-br from-[#C5D9D0] to-[#C5D9D0]/70 text-[#012619] dark:from-[#012619]/60 dark:to-[#012619]/40 dark:text-[#C5D9D0] border border-[#72A68E]/60 dark:border-[#025940]/40 shadow-sm backdrop-blur-sm' },
-    { short: t('serviceBookings.day.monShort'), full: t('serviceBookings.day.monFull'), color: 'bg-gradient-to-br from-[#72A68E]/90 to-[#72A68E]/60 text-[#012619] dark:from-[#025940]/40 dark:to-[#025940]/20 dark:text-[#C5D9D0] border border-[#025940]/60 dark:border-[#72A68E]/40 shadow-sm backdrop-blur-sm' },
-    { short: t('serviceBookings.day.tueShort'), full: t('serviceBookings.day.tueFull'), color: 'bg-gradient-to-br from-[#72A68E] to-[#72A68E]/70 text-white dark:from-[#025940]/40 dark:to-[#025940]/20 dark:text-[#72A68E] border border-[#025940]/60 dark:border-[#72A68E]/40 shadow-sm backdrop-blur-sm' },
-    { short: t('serviceBookings.day.wedShort'), full: t('serviceBookings.day.wedFull'), color: 'bg-gradient-to-br from-[#025940] to-[#025940]/80 text-white dark:from-[#025940]/40 dark:to-[#025940]/20 dark:text-[#72A68E] border border-[#012619]/60 dark:border-[#025940]/40 shadow-sm backdrop-blur-sm' },
-    { short: t('serviceBookings.day.thuShort'), full: t('serviceBookings.day.thuFull'), color: 'bg-gradient-to-br from-[#025940]/90 to-[#025940]/70 text-white dark:from-[#012619]/40 dark:to-[#012619]/20 dark:text-[#72A68E] border border-[#012619]/60 dark:border-[#025940]/40 shadow-sm backdrop-blur-sm' },
-    { short: t('serviceBookings.day.friShort'), full: t('serviceBookings.day.friFull'), color: 'bg-gradient-to-br from-[#012619] to-[#012619]/80 text-white dark:from-[#025940]/40 dark:to-[#025940]/20 dark:text-[#C5D9D0] border border-[#012619]/60 dark:border-[#025940]/40 shadow-sm backdrop-blur-sm' },
-    { short: t('serviceBookings.day.satShort'), full: t('serviceBookings.day.satFull'), color: 'bg-gradient-to-br from-[#72A68E]/80 to-[#72A68E]/60 text-[#012619] dark:from-[#025940]/40 dark:to-[#025940]/20 dark:text-[#C5D9D0] border border-[#025940]/60 dark:border-[#72A68E]/40 shadow-sm backdrop-blur-sm' }
+    { short: t('serviceBookings.day.sunShort'), full: t('serviceBookings.day.sunFull') },
+    { short: t('serviceBookings.day.monShort'), full: t('serviceBookings.day.monFull') },
+    { short: t('serviceBookings.day.tueShort'), full: t('serviceBookings.day.tueFull') },
+    { short: t('serviceBookings.day.wedShort'), full: t('serviceBookings.day.wedFull') },
+    { short: t('serviceBookings.day.thuShort'), full: t('serviceBookings.day.thuFull') },
+    { short: t('serviceBookings.day.friShort'), full: t('serviceBookings.day.friFull') },
+    { short: t('serviceBookings.day.satShort'), full: t('serviceBookings.day.satFull') }
   ]
 
   // Calendar navigation
@@ -355,16 +357,16 @@ export const ServiceCalendar = forwardRef<ServiceCalendarRef, ServiceCalendarPro
   const getStatusColor = (status: string): string => {
     switch (status) {
       case 'completed':
-        return 'bg-gradient-to-r from-[#72A68E] to-[#72A68E]/80 text-white border-[#025940] dark:from-[#025940]/30 dark:to-[#025940]/20 dark:text-[#72A68E] dark:border-[#72A68E]'
+        return 'bg-[#dcebe3] text-[#0b4a35] border-transparent dark:bg-[#025940]/40 dark:text-[#a9d1bd]'
       case 'checked_in_to_garage':
-        return 'bg-gradient-to-r from-orange-100 to-orange-50 text-orange-800 border-orange-200 dark:from-orange-900/30 dark:to-orange-800/20 dark:text-orange-300 dark:border-orange-600'
+        return 'bg-[#ece4f7] text-[#4b2a7b] border-transparent dark:bg-[#3c2a5c] dark:text-[#d3c1ee]'
       case 'in-progress':
-        return 'bg-gradient-to-r from-amber-100 to-amber-50 text-amber-800 border-amber-200 dark:from-amber-900/30 dark:to-amber-800/20 dark:text-amber-300 dark:border-amber-600'
+        return 'bg-amber-100 text-amber-900 border-transparent dark:bg-amber-900/30 dark:text-amber-300'
       case 'cancelled':
-        return 'bg-gradient-to-r from-red-100 to-red-50 text-red-800 border-red-200 dark:from-red-900/30 dark:to-red-800/20 dark:text-red-300 dark:border-red-600'
+        return 'bg-red-100 text-red-800 border-transparent dark:bg-red-900/30 dark:text-red-300'
       case 'scheduled':
       default:
-        return 'bg-gradient-to-r from-[#C5D9D0] to-[#C5D9D0]/80 text-[#012619] border-[#72A68E] dark:from-[#025940]/30 dark:to-[#025940]/20 dark:text-[#C5D9D0] dark:border-[#025940]'
+        return 'bg-[#dfe9f7] text-[#1f4170] border-transparent dark:bg-[#1f3a5f] dark:text-[#b9d2f2]'
     }
   }
 
@@ -414,24 +416,17 @@ export const ServiceCalendar = forwardRef<ServiceCalendarRef, ServiceCalendarPro
     const isMobile = typeof window !== 'undefined' && window.innerWidth < 1024
     
     if (isMobile) {
-      // Mobile: Dynamic grid based on month layout
-      const firstDay = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1)
-      const startDay = firstDay.getDay() // 0 = Sunday, 1 = Monday, etc.
-      
       return {
         container: "grid gap-1",
         header: "grid grid-cols-7 gap-1 mb-2",
         days: `grid grid-cols-7 gap-1`,
-        // Add empty cells for proper alignment
-        emptyStart: startDay
       }
     } else {
       // Desktop: Standard 6-week calendar
       return {
         container: "grid gap-2",
         header: "grid grid-cols-7 gap-2 mb-3", 
-        days: "grid grid-cols-7 gap-2",
-        emptyStart: 0
+        days: "grid grid-cols-7 gap-2"
       }
     }
   }
@@ -461,20 +456,20 @@ export const ServiceCalendar = forwardRef<ServiceCalendarRef, ServiceCalendarPro
   }
 
   const gridClasses = getGridClasses()
+  // Taken from the days themselves, not the screen width: after rotating a tablet
+  // the two could disagree and put every date under the wrong weekday.
+  const leadingBlanks = calendarDays[0].getDay()
 
   return (
     <>
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-8">
+      <div className={`grid grid-cols-1 gap-4 ${selectedDate ? 'lg:grid-cols-[minmax(0,1fr)_300px]' : ''}`}>
         {/* Calendar */}
-        <div className="lg:col-span-2">
-          <Card className="shadow-xl border-0 bg-gradient-to-br from-white via-[#C5D9D0]/10 to-[#72A68E]/10 dark:from-[#0D0D0D] dark:via-[#0D0D0D]/80 dark:to-[#012619]/50 overflow-hidden">
-            <CardHeader className="bg-gradient-to-r from-[#012619] via-[#025940] to-[#025940] text-white pb-4 lg:pb-6 px-3 lg:px-6">
+        <div className="min-w-0">
+          <Card className={`${PANEL} !p-0 shadow-none overflow-hidden`}>
+            <CardHeader className="px-3 lg:px-5 pt-4 pb-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center space-x-2 lg:space-x-3 min-w-0 flex-1">
-                  <div className="p-2 lg:p-3 bg-white/10 backdrop-blur-sm rounded-lg lg:rounded-xl border border-white/20 flex-shrink-0">
-                    <Calendar className="w-4 h-4 lg:w-6 lg:h-6" />
-                  </div>
-                  <CardTitle className="text-lg lg:text-2xl font-bold bg-gradient-to-r from-white to-[#C5D9D0] bg-clip-text text-transparent truncate">
+                  <CardTitle className="text-lg font-bold text-[#012619] dark:text-white truncate">
                     {monthNames[currentDate.getMonth()]} {currentDate.getFullYear()}
                   </CardTitle>
                 </div>
@@ -483,7 +478,7 @@ export const ServiceCalendar = forwardRef<ServiceCalendarRef, ServiceCalendarPro
                     variant="outline" 
                     size="sm" 
                     onClick={goToPreviousMonth}
-                    className="text-white hover:bg-white/10 border border-white/20 backdrop-blur-sm h-8 w-8 lg:h-9 lg:w-9 p-0"
+                    className="text-[#025940] dark:text-[#72A68E] border border-[#dfe7e3] dark:border-gray-600 hover:bg-[#f3f7f5] dark:hover:bg-gray-700 h-8 w-8 lg:h-9 lg:w-9 p-0"
                   >
                     <ChevronLeft className="w-3 h-3 lg:w-4 lg:h-4" />
                   </Button>
@@ -491,7 +486,7 @@ export const ServiceCalendar = forwardRef<ServiceCalendarRef, ServiceCalendarPro
                     variant="outline" 
                     size="sm" 
                     onClick={goToToday}
-                    className="text-white hover:bg-white/10 border border-white/20 backdrop-blur-sm px-2 lg:px-4 text-xs lg:text-sm"
+                    className="text-[#025940] dark:text-[#72A68E] border border-[#dfe7e3] dark:border-gray-600 hover:bg-[#f3f7f5] dark:hover:bg-gray-700 px-2 lg:px-4 text-xs lg:text-sm"
                   >
                     {t('serviceBookings.calendar.todayButton')}
                   </Button>
@@ -499,14 +494,14 @@ export const ServiceCalendar = forwardRef<ServiceCalendarRef, ServiceCalendarPro
                     variant="outline" 
                     size="sm" 
                     onClick={goToNextMonth}
-                    className="text-white hover:bg-white/10 border border-white/20 backdrop-blur-sm h-8 w-8 lg:h-9 lg:w-9 p-0"
+                    className="text-[#025940] dark:text-[#72A68E] border border-[#dfe7e3] dark:border-gray-600 hover:bg-[#f3f7f5] dark:hover:bg-gray-700 h-8 w-8 lg:h-9 lg:w-9 p-0"
                   >
                     <ChevronRight className="w-3 h-3 lg:w-4 lg:h-4" />
                   </Button>
                 </div>
               </div>
             </CardHeader>
-            <CardContent className="pt-0 p-3 lg:p-6">
+            <CardContent className="p-3 lg:px-5 lg:pb-5 !pt-0">
               <div className={gridClasses.container}>
                 {/* FORCE EXACT WIDTH MATCHING - NUCLEAR OPTION */}
                 <div className={`${gridClasses.header} [&>*]:box-border`}>
@@ -514,9 +509,8 @@ export const ServiceCalendar = forwardRef<ServiceCalendarRef, ServiceCalendarPro
                     <div 
                       key={day.short} 
                       className={`
-                        text-center rounded-xl font-bold text-sm transition-all duration-300 hover:scale-105
-                        py-3 lg:py-4 box-border w-full
-                        ${day.color}
+                        text-center font-semibold text-[13px] text-[#5b6f65] dark:text-gray-400
+                        py-1 box-border w-full
                       `}
                       title={day.full}
                     >
@@ -529,7 +523,7 @@ export const ServiceCalendar = forwardRef<ServiceCalendarRef, ServiceCalendarPro
                 {/* FORCE EXACT WIDTH MATCHING - NUCLEAR OPTION */}
                 <div className={`${gridClasses.days} [&>*]:box-border`}>
                   {/* Add empty cells for mobile month alignment */}
-                  {Array.from({ length: gridClasses.emptyStart }, (_, i) => (
+                  {Array.from({ length: leadingBlanks }, (_, i) => (
                     <div key={`empty-${i}`} className="h-14 lg:aspect-square lg:min-h-[140px] lg:max-h-[180px] box-border w-full"></div>
                   ))}
                   
@@ -553,25 +547,25 @@ export const ServiceCalendar = forwardRef<ServiceCalendarRef, ServiceCalendarPro
                         key={index}
                         data-selected={isSelectedDate}
                         className={`
-                          group relative rounded-xl border-2 transition-all duration-300 cursor-pointer transform hover:scale-105
+                          group relative rounded-lg border transition-colors cursor-pointer hover:border-[#72A68E]
                           h-14 lg:aspect-square lg:min-h-[140px] lg:max-h-[180px] lg:flex lg:flex-col
-                          box-border w-full shadow-sm hover:shadow-lg
+                          box-border w-full
                           ${!isCurrentMonthDate 
                             ? 'text-gray-300 dark:text-gray-600 bg-gray-50/50 dark:bg-gray-800/30 border-gray-200/50 dark:border-gray-700/50' 
                             : showHeatmapIndicator 
                               ? heatmapStyles  // NEW: Apply heatmap styles if bookings exist
-                              : 'bg-white dark:bg-[#0D0D0D] border-[#C5D9D0] dark:border-[#025940] hover:bg-gradient-to-br hover:from-[#C5D9D0]/20 hover:to-[#72A68E]/20 dark:hover:from-[#025940]/20 dark:hover:to-[#012619]/20'
+                              : 'bg-white dark:bg-gray-900/40 border-[#dfe7e3] dark:border-gray-700 hover:bg-[#f6f9f7] dark:hover:bg-gray-800'
                           }
                           ${isTodayDate 
-                            ? 'bg-gradient-to-br from-[#72A68E]/30 via-[#72A68E]/20 to-white dark:from-[#025940]/50 dark:via-[#025940]/40 dark:to-[#012619]/30 border-[#025940] dark:border-[#72A68E] shadow-lg ring-2 ring-[#72A68E]/50 dark:ring-[#025940]/50 ring-offset-1' 
+                            ? 'border-[#025940] dark:border-[#72A68E] ring-1 ring-[#025940] dark:ring-[#72A68E]' 
                             : ''
                           }
                           ${isSelectedDate 
-                            ? 'ring-2 ring-offset-2 ring-[#025940] dark:ring-[#72A68E] shadow-lg' 
+                            ? 'ring-2 ring-[#025940] dark:ring-[#72A68E]' 
                             : ''
                           }
                           ${hasMatchingReg && isCurrentMonthDate 
-                            ? 'ring-2 ring-offset-1 ring-orange-400 bg-gradient-to-br from-orange-50 to-amber-50 dark:from-orange-900/30 dark:to-amber-900/20 border-orange-300 dark:border-orange-600' 
+                            ? 'ring-2 ring-orange-400 bg-orange-50 dark:bg-orange-900/30 border-orange-300 dark:border-orange-600' 
                             : ''
                           }
                         `}
@@ -583,14 +577,14 @@ export const ServiceCalendar = forwardRef<ServiceCalendarRef, ServiceCalendarPro
                           <div className="flex flex-col items-center">
                             <span className={`text-sm font-bold ${isTodayDate ? 'text-[#025940] dark:text-[#72A68E] bg-white/80 dark:bg-black/30 px-1 rounded' : ''}`}>
                               {date.getDate()}
-                              {isTodayDate && (
+                              {isTodayDate && bookingsCount === 0 && (
                                 <span className="text-[8px] block -mt-0.5">{t('serviceBookings.calendar.todayBadgeMobile')}</span>
                               )}
                             </span>
                             {/* Mobile: Show count and bay info if multiple services */}
                             {bookingsCount > 0 && (
                               <div className="flex flex-col items-center">
-                                <div className="bg-gradient-to-r from-[#025940] to-[#012619] text-white text-[10px] rounded-full w-5 h-5 flex items-center justify-center font-bold shadow-sm">
+                                <div className="bg-[#025940] text-white text-[11px] tabular-nums rounded-full min-w-5 h-5 px-1 flex items-center justify-center font-bold">
                                   {bookingsCount}
                                 </div>
                                 {/* Show bay indicator if multiple bookings in same slot */}
@@ -607,26 +601,25 @@ export const ServiceCalendar = forwardRef<ServiceCalendarRef, ServiceCalendarPro
                         {/* DESKTOP: Show top-right badge + booking details - FIXED OVERSPILL */}
                         <div className="hidden lg:flex lg:flex-col h-full p-2">
                           {/* Date and count header */}
-                          <div className="flex items-center justify-between mb-2 flex-shrink-0">
-                            <span className={`text-lg font-bold ${isTodayDate ? 'text-[#025940] dark:text-[#72A68E] bg-white/90 dark:bg-black/40 px-1.5 py-0.5 rounded-md shadow-sm' : ''}`}>
+                          <div className="flex items-center justify-between gap-1 mb-1.5 flex-shrink-0">
+                            <span className={`text-[15px] font-bold tabular-nums ${isTodayDate ? 'text-[#025940] dark:text-[#72A68E]' : ''}`}>
                               {date.getDate()}
                               {isTodayDate && (
-                                <span className="text-[9px] block -mt-1 text-[#72A68E] dark:text-[#C5D9D0]">{t('serviceBookings.calendar.todayBadgeDesktop')}</span>
+                                <span className="ml-1 text-[11px] font-semibold">{t('serviceBookings.calendar.todayBadgeDesktop')}</span>
                               )}
                             </span>
                             {bookingsCount > 0 && (
-                              <Badge className="bg-gradient-to-r from-[#025940] to-[#012619] text-white border-0 shadow-md font-bold">
+                              <span className="text-[13px] font-semibold tabular-nums text-[#5b6f65] dark:text-gray-400">
                                 {bookingsCount}
-                              </Badge>
+                              </span>
                             )}
                           </div>
 
                           {/* Booking details container - FIXED OVERFLOW */}
                           <div className="flex-1 overflow-hidden min-h-0">
-                            <div className="space-y-1.5 h-full overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-gray-600">
+                            <div className="space-y-1 h-full overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-gray-600">
                               {dayBookings.slice(0, 6).map((booking, idx) => {
-                                const isMatchingReg = searchReg && booking.registration && 
-                                  booking.registration.toLowerCase().includes(searchReg.toLowerCase())
+                                const isMatchingReg = regMatches(booking.registration, searchReg)
                                 
                                 const displayText = getBookingDisplayText(booking, false) // Desktop = false
                                 const fullTooltip = `${booking.isExternalProvider ? 
@@ -637,10 +630,9 @@ export const ServiceCalendar = forwardRef<ServiceCalendarRef, ServiceCalendarPro
                                   <div
                                     key={idx}
                                     className={`
-                                      text-xs px-2 py-1.5 rounded-lg border transition-all duration-200 cursor-pointer
-                                      hover:shadow-md hover:scale-105 transform backdrop-blur-sm
+                                      text-xs tabular-nums px-1.5 py-1 rounded-md border cursor-pointer
                                       ${getStatusColor(booking.status)}
-                                      ${isMatchingReg ? 'ring-2 ring-orange-400 shadow-md transform scale-105' : ''}
+                                      ${isMatchingReg ? 'ring-2 ring-inset ring-orange-400' : ''}
                                       overflow-hidden
                                     `}
                                     title={fullTooltip}
@@ -654,7 +646,7 @@ export const ServiceCalendar = forwardRef<ServiceCalendarRef, ServiceCalendarPro
                               
                               {/* Show "+X more" if there are more than 6 bookings */}
                               {dayBookings.length > 6 && (
-                                <div className="text-xs text-[#72A68E] dark:text-[#C5D9D0] text-center py-1 bg-gradient-to-r from-[#C5D9D0] to-[#C5D9D0]/50 dark:from-[#025940] dark:to-[#025940]/50 rounded-lg border border-[#72A68E] dark:border-[#025940]">
+                                <div className="text-xs font-medium text-[#5b6f65] dark:text-gray-400 px-1.5 py-1">
                                   {t('serviceBookings.calendar.moreBookings', { count: dayBookings.length - 6 })}
                                 </div>
                               )}
@@ -666,7 +658,7 @@ export const ServiceCalendar = forwardRef<ServiceCalendarRef, ServiceCalendarPro
                             <Button
                               size="sm"
                               variant="outline"
-                              className="absolute bottom-2 right-2 w-7 h-7 p-0 opacity-0 group-hover:opacity-100 transition-all duration-200 bg-gradient-to-r from-[#025940] to-[#012619] hover:from-[#012619] hover:to-[#025940] text-white shadow-lg hover:shadow-xl transform hover:scale-110 border-0"
+                              className="absolute bottom-2 right-2 w-7 h-7 p-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity bg-[#025940] hover:bg-[#012619] text-white border-0"
                               onClick={(e) => {
                                 e.stopPropagation()
                                 handleAddBooking(date)
@@ -688,13 +680,10 @@ export const ServiceCalendar = forwardRef<ServiceCalendarRef, ServiceCalendarPro
         {/* Day Details Panel (Desktop Only) - UPDATED WITH BAY DISPLAY */}
         <div className="space-y-6 hidden lg:block">
           {selectedDate && (
-            <Card className="shadow-xl border-0 bg-gradient-to-br from-white to-[#C5D9D0]/20 dark:from-[#0D0D0D] dark:to-[#012619]/50 overflow-hidden">
-              <CardHeader className="bg-gradient-to-r from-[#012619] via-[#025940] to-[#025940] text-white pb-4">
-                <CardTitle className="flex items-center gap-3">
-                  <div className="p-2 bg-white/20 rounded-lg">
-                    <Calendar className="w-5 h-5" />
-                  </div>
-                  <div className="font-bold text-white">
+            <Card className={`${PANEL} !p-0 shadow-none overflow-hidden`}>
+              <CardHeader className="px-4 pt-4 pb-3">
+                <CardTitle>
+                  <div className="text-base font-bold text-[#012619] dark:text-white">
                     {selectedDate.toLocaleDateString('en-GB', {
                       weekday: 'long',
                       year: 'numeric',
@@ -704,11 +693,11 @@ export const ServiceCalendar = forwardRef<ServiceCalendarRef, ServiceCalendarPro
                   </div>
                 </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-4 p-6">
+              <CardContent className="space-y-4 p-4 !pt-0">
                 {/* Add Booking Button */}
                 <Button
                   onClick={() => handleAddBooking(selectedDate)}
-                  className="w-full flex items-center gap-2 bg-gradient-to-r from-[#012619] via-[#025940] to-[#025940] hover:from-[#025940] hover:via-[#025940] hover:to-[#012619] text-white shadow-lg hover:shadow-xl transition-all duration-200 transform hover:scale-105"
+                  className="w-full flex items-center gap-2 bg-[#025940] hover:bg-[#012619] text-white"
                 >
                   <Plus className="w-4 h-4" />
                   {t('serviceBookings.calendar.addBooking')}
@@ -733,7 +722,7 @@ export const ServiceCalendar = forwardRef<ServiceCalendarRef, ServiceCalendarPro
                       return (
                         <div
                           key={idx}
-                          className="border-2 border-[#C5D9D0] dark:border-[#025940] rounded-xl p-4 space-y-3 bg-gradient-to-r from-white to-[#C5D9D0]/10 dark:from-[#0D0D0D] dark:to-[#012619]/20 hover:shadow-lg transition-all duration-200 hover:border-[#72A68E] dark:hover:border-[#72A68E]"
+                          className="border border-[#dfe7e3] dark:border-gray-700 rounded-xl p-3 space-y-2.5"
                         >
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
@@ -829,7 +818,7 @@ export const ServiceCalendar = forwardRef<ServiceCalendarRef, ServiceCalendarPro
                             </div>
                           )}
 
-                          <div className="flex items-center gap-2 pt-2">
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
                             {/* ✅ SURGICAL FIX: Hide Check-in Garage button for Dashboard external garage checkouts */}
                             {booking.status === 'scheduled' && 
                              booking.isExternalProvider && 
