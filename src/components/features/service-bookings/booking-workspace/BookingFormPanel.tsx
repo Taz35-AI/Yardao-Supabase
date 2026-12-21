@@ -15,7 +15,7 @@ import {
 import { Vehicle } from '@/lib/firestore'
 import { ServiceBooking } from '@/types/serviceBookings'
 import { Button } from '@/components/ui/Button'
-import { useT, localizePartsStatus } from '@/lib/i18n'
+import { useLang, useT, localizePartsStatus } from '@/lib/i18n'
 
 // Existing form-state hook + validation (reused from the modal)
 import { useServiceBookingForm } from '@/hooks/features/useServiceBookingForm'
@@ -110,6 +110,7 @@ export function BookingFormPanel({
   onCancel,
 }: BookingFormPanelProps) {
   const t = useT()
+  const { locale } = useLang()
   const { activeGarages: externalGarages, loading: externalGaragesLoading } = useExternalGarages()
   const isEditMode = !!editingBooking
 
@@ -378,6 +379,16 @@ export function BookingFormPanel({
           <X className="w-4 h-4" />
         </button>
       </div>
+
+      {/* Where the booking will land, in view without scrolling to the bay picker */}
+      {!formData.isExternalProvider && formData.timeSlot && (
+        <p className="px-4 py-2 text-sm font-semibold tabular-nums bg-[#eef3f0] dark:bg-gray-900/50 text-[#012619] dark:text-white">
+          {formData.timeSlot.split('-')[0]} – {getBookingEndTime(formData.timeSlot, formData.slotCount ?? 1)}
+          {' · '}
+          {bayLabel(bayNames, serviceBay, t('serviceBookings.form.bayButton', { count: serviceBay }))}
+          {localSelectedDate && ' · ' + localSelectedDate.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' })}
+        </p>
+      )}
 
       {/* Scrollable form body */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">

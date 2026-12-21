@@ -1136,6 +1136,7 @@ export const pl: DeepPartial<Dictionary> = {
   },
   serviceBookings: {
     garage: {
+      slotLength: 'Długość', slotShorter: 'Krócej', slotLonger: 'Dłużej', slotBooking: 'Nowa rezerwacja', slotBookingHint: 'Otwiera formularz z wypełnioną godziną', slotBreak: 'Przerwa', slotBreakHint: 'Blokuje stanowisko na ten czas', slotPastDay: 'Niedostępne, ten dzień już minął',
       tabWorkshop: 'Warsztat', tabHistory: 'Historia', viewList: 'Lista', today: 'Dziś', tomorrow: 'Jutro', show: 'Pokaż', hide: 'Ukryj',
       searchPlaceholder: 'Szukaj po numerze rej.', clearSearch: 'Wyczyść wyszukiwanie', searching: 'Szukanie…',
       noMatch: 'Brak pojazdu dla {reg}', noMatchHint: 'Sprawdź numer lub wpisz tylko jego część.',
@@ -1298,9 +1299,6 @@ export const pl: DeepPartial<Dictionary> = {
       statsTotal: 'RAZEM', statsScheduled: 'ZAPLANOWANE', statsCompleted: 'ZAKOŃCZONE', statsAtGarage: 'W WARSZTACIE',
       upcomingPanelTitle: 'Nadchodzące', upcomingPanelAllLink: 'Wszystkie →',
       upcomingPanelEmpty: 'Brak nadchodzących rezerwacji',
-      lunchModalTitle: 'Dodaj przerwę na lunch',
-      lunchModalMessage: 'Zablokuj stanowisko {bay} na przerwę na lunch:\n\n{start} – {end} ({minutes} min)',
-      lunchModalConfirm: 'Dodaj przerwę na lunch',
       deleteModalTitle: 'Usuń rezerwację serwisową',
       deleteModalMessage: 'Czy na pewno chcesz usunąć tę rezerwację? Tej czynności nie można cofnąć.',
       deleteModalConfirm: 'Tak, usuń',

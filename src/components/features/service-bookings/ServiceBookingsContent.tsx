@@ -16,6 +16,7 @@ import { ServiceTodayView, type WorkshopTabView } from './ServiceTodayView'
 import { GarageHistoryView, type HistoryStatus } from './garage/GarageHistoryView'
 import { UpcomingView, type UpcomingFilter } from './garage/UpcomingView'
 import { VehicleSearchPanel, type PrefillVehicle } from './garage/VehicleSearchPanel'
+import { SlotActionSheet, type SlotPick } from './garage/SlotActionSheet'
 import { BTN_QUIET, FOCUS, PANEL, Plate, useGarageT } from './garage/shared'
 import { BookingWorkspace } from './booking-workspace/BookingWorkspace'
 import { WorkshopScheduleGrid } from './booking-workspace/WorkshopScheduleGrid'
@@ -479,8 +480,9 @@ export function ServiceBookingsContent() {
   // by clicking the grid).
   const [pageMode, setPageMode] = useState<'browse' | 'new-booking'>('browse')
   const [workspaceEditingBooking, setWorkspaceEditingBooking] = useState<ServiceBooking | null>(null)
-  // Vehicle handed to a new booking by "Book this vehicle" in the reg search.
-  const [prefill, setPrefill] = useState<{ id: number; vehicle: PrefillVehicle } | null>(null)
+  // What a new booking starts with: the vehicle from "Book this vehicle", or the
+  // slots picked on the workshop schedule.
+  const [prefill, setPrefill] = useState<{ id: number; vehicle?: PrefillVehicle; slot?: SlotPick } | null>(null)
   // When set, the workspace is in CARRY-OVER mode for this (original) booking:
   // saving re-dates the same row and banks its slots so the invoice totals every
   // day. Holds the original so the banking uses its pre-move slot count.
@@ -495,14 +497,9 @@ export function ServiceBookingsContent() {
   // used live on the card) — lets staff confirm/add the job's parts before
   // completing. Purely additive: never blocks completion.
   const [showCompletionParts, setShowCompletionParts] = useState(false)
-  // 🍴 Pending lunch-break selection awaiting confirmation. Set when the
-  // user clicks/drags empty cells in the workshop sub-view; a confirm
-  // dialog gates the actual write so a stray tap can't create one.
-  const [pendingLunch, setPendingLunch] = useState<{
-    bay: number
-    timeSlot: string
-    slotCount: number
-  } | null>(null)
+  // Free slots picked on the workshop schedule, waiting for the user to choose
+  // between a booking and a break. Nothing is saved until they do.
+  const [slotPick, setSlotPick] = useState<SlotPick | null>(null)
   const [searchReg, setSearchReg] = useState('')
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [miniCalendarFocusDate, setMiniCalendarFocusDate] = useState<Date | null>(null)
@@ -744,13 +741,25 @@ export function ServiceBookingsContent() {
     setWorkshopTabView('list')
   }
 
-  const handleBookVehicle = (vehicle: PrefillVehicle) => {
+  // Every way into a NEW booking goes through here, so nothing is left over from
+  // an earlier edit or an earlier half-started booking.
+  const openNewBooking = (start: { vehicle?: PrefillVehicle; slot?: SlotPick } = {}) => {
     setWorkspaceEditingBooking(null)
     setEditingBooking(null)
     setCarryOverBooking(null)
-    setPrefill({ id: Date.now(), vehicle })
+    setPrefill({ id: Date.now(), ...start })
     setSearchReg('')
     setPageMode('new-booking')
+  }
+
+  // How many slots in a row are free in that bay from the picked start.
+  const freeSlotsFrom = ({ bay, timeSlot }: SlotPick) => {
+    const dateStr = toDateStr(selectedDate)
+    const inBay = mergedBookings.filter(b =>
+      b.date === dateStr && b.status !== 'cancelled' && !b.isExternalProvider && b.serviceBay === bay)
+    const start = TIME_SLOTS.findIndex(s => s.id === timeSlot)
+    const taken = TIME_SLOTS.findIndex((s, i) => i > start && inBay.some(b => bookingCoversSlot(b, s.id)))
+    return (taken === -1 ? TIME_SLOTS.length : taken) - start
   }
 
   // ✅ PRESERVED: Full create with service bay conflict detection (exact same as original)
@@ -1158,12 +1167,9 @@ export function ServiceBookingsContent() {
     setSelectedDateForModal(null)
   }
 
-  // 🍴 Lunch break — clicking or drag-selecting empty cells in the
-  // workshop sub-view drops a "Lunch Break" booking straight into
-  // Firestore, no form, no modal. The grid already conflict-clamps
-  // drag-select so the slots are guaranteed empty; we skip the create
-  // pipeline's bay-conflict modal too. Click the resulting block to
-  // delete via the details modal.
+  // 🍴 Lunch break — saved straight from the slot sheet, no form. The grid and
+  // the sheet's length buttons only allow free slots, so the bay-conflict modal
+  // is skipped. Click the resulting block to delete it via the details modal.
   const handleAddLunchBreak = async (
     bay: number,
     timeSlot: string,
@@ -1484,8 +1490,9 @@ export function ServiceBookingsContent() {
             <button
               type="button"
               onClick={() => {
-                setEditingBooking(null)
-                setPageMode('new-booking')
+                // Already on a new booking: keep what's been typed.
+                if (pageMode === 'new-booking' && !workspaceEditingBooking) setSearchReg('')
+                else openNewBooking()
               }}
               className={`h-10 px-5 inline-flex items-center gap-2 rounded-xl text-sm font-bold text-[#012619] whitespace-nowrap transition-colors ${FOCUS} ${
                 pageMode === 'new-booking' ? 'bg-[#9fd93a] ring-2 ring-[#025940]/40' : 'bg-[#b3f243] hover:bg-[#9fd93a]'
@@ -1581,16 +1588,17 @@ export function ServiceBookingsContent() {
           bayNames={currentBayNames}
           onOpenBooking={setDetailsBooking}
           onOpenDay={handleOpenDay}
-          onBook={canManageBookings ? handleBookVehicle : undefined}
+          onBook={canManageBookings ? (vehicle) => openNewBooking({ vehicle }) : undefined}
         />
       )}
 
       {/* ── BOOKING WORKSPACE (create + edit) ──────────────────────────────── */}
       {pageMode === 'new-booking' && (
         <BookingWorkspace
-          // "Book this vehicle" starts a fresh form.
+          // Each new booking starts a fresh form.
           key={prefill?.id ?? 'blank'}
           prefillVehicle={prefill?.vehicle}
+          prefillSlot={prefill?.slot}
           bookings={mergedBookings}
           vehicles={vehicles}
           bayCount={currentBayCount}
@@ -1598,7 +1606,15 @@ export function ServiceBookingsContent() {
           initialDate={selectedDate}
           editingBooking={workspaceEditingBooking}
           customers={customers}
-          onCreate={handleCreateBooking}
+          onCreate={async (booking) => {
+            const saved = await handleCreateBooking(booking)
+            // Started from the schedule → go back to it, on the booked day.
+            if (saved && prefill?.slot) {
+              setPrefill(null)
+              showWorkshopDay(parseDateStr(booking.date))
+            }
+            return saved
+          }}
           onUpdate={handleWorkspaceUpdate}
           onClose={() => {
             setPageMode('browse')
@@ -1628,8 +1644,8 @@ export function ServiceBookingsContent() {
               bayNames={currentBayNames}
               {...cardActions}
               // 🏭 Bay × time grid for the selected date. Clicking a booking
-              // opens its details, drag / resize reschedules it, and an empty
-              // cell offers a lunch break.
+              // opens its details, drag / resize reschedules it, and picking
+              // empty cells offers a booking or a break.
               schedule={
                 <div className="flex flex-col">
                   <WorkshopGridFilters
@@ -1683,18 +1699,16 @@ export function ServiceBookingsContent() {
                         bayFilter={workshopBayFilter}
                         mechanicFilter={workshopMechanicFilter}
                         partsFilter={workshopPartsFilter}
+                        // Keeps the picked slots highlighted behind the sheet.
                         formSelection={{
-                          serviceBay: null,
-                          timeSlot: null,
-                          slotCount: 1,
+                          serviceBay: slotPick?.bay ?? null,
+                          timeSlot: slotPick?.timeSlot ?? null,
+                          slotCount: slotPick?.slotCount ?? 1,
                           isExternalProvider: false,
                         }}
-                        // 🍴 Empty-cell click / drag-select → stage a lunch
-                        // break and ask for confirmation (so a stray tap
-                        // can't create one). Single click = 30 min, drag =
-                        // N×30 min.
+                        // Single click = 30 min, drag = N×30 min.
                         onCellClick={(bay, timeSlot, slotCount) =>
-                          setPendingLunch({ bay, timeSlot, slotCount: slotCount ?? 1 })
+                          setSlotPick({ bay, timeSlot, slotCount: slotCount ?? 1 })
                         }
                         // Block click → details modal (read-only summary;
                         // Edit jumps to workspace edit mode, Delete removes).
@@ -1872,41 +1886,26 @@ export function ServiceBookingsContent() {
         />
       )}
 
-      {/* 🍴 Lunch-break confirmation — gates the write so a stray tap in
-          the workshop view can't silently create a lunch break. Shows the
-          exact bay + time range so the user can sanity-check before
-          committing. */}
-      <ConfirmationModal
-        isOpen={!!pendingLunch}
-        onClose={() => setPendingLunch(null)}
-        onConfirm={() => {
-          if (pendingLunch) {
-            handleAddLunchBreak(
-              pendingLunch.bay,
-              pendingLunch.timeSlot,
-              pendingLunch.slotCount,
-            )
-          }
-          setPendingLunch(null)
-        }}
-        title={t('serviceBookings.content.lunchModalTitle')}
-        message={
-          pendingLunch
-            ? t('serviceBookings.content.lunchModalMessage', {
-                bay: pendingLunch.bay,
-                start: pendingLunch.timeSlot.split('-')[0],
-                end: getBookingEndTime(
-                  pendingLunch.timeSlot,
-                  pendingLunch.slotCount,
-                ),
-                minutes: pendingLunch.slotCount * 30,
-              })
-            : ''
-        }
-        confirmText={t('serviceBookings.content.lunchModalConfirm')}
-        cancelText={t('serviceBookings.common.cancel')}
-        variant="default"
-      />
+      {/* Slots picked on the workshop schedule → booking or break */}
+      {slotPick && (
+        <SlotActionSheet
+          pick={slotPick}
+          date={selectedDate}
+          bayNames={currentBayNames}
+          maxSlots={freeSlotsFrom(slotPick)}
+          onLengthChange={(slotCount) => setSlotPick({ ...slotPick, slotCount })}
+          onBook={canManageBookings ? () => {
+            setSlotPick(null)
+            openNewBooking({ slot: slotPick })
+          } : undefined}
+          isPastDay={toDateStr(selectedDate) < toDateStr(new Date())}
+          onBreak={() => {
+            setSlotPick(null)
+            handleAddLunchBreak(slotPick.bay, slotPick.timeSlot, slotPick.slotCount)
+          }}
+          onClose={() => setSlotPick(null)}
+        />
+      )}
 
       {/* 🛞 Internal-only mileage prompt — shown before completing a workshop
           job. Cancel/X aborts (nothing completes); the two action buttons

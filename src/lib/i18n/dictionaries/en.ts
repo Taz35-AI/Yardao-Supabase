@@ -1654,6 +1654,7 @@ export const en = {
   },
   serviceBookings: {
     garage: {
+      slotLength: 'Length', slotShorter: 'Shorter', slotLonger: 'Longer', slotBooking: 'New booking', slotBookingHint: 'Opens the form with this time filled in', slotBreak: 'Break', slotBreakHint: 'Blocks the bay for this time', slotPastDay: 'Not available, this day has passed',
       tabWorkshop: 'Workshop', tabHistory: 'History', viewList: 'List', today: 'Today', tomorrow: 'Tomorrow', show: 'Show', hide: 'Hide',
       searchPlaceholder: 'Find a vehicle by reg', clearSearch: 'Clear search', searching: 'Searching…',
       noMatch: 'No vehicle matches {reg}', noMatchHint: 'Check the registration, or type only part of it.',
@@ -1828,9 +1829,6 @@ export const en = {
       statsTotal: 'TOTAL', statsScheduled: 'SCHEDULED', statsCompleted: 'COMPLETED', statsAtGarage: 'AT GARAGE',
       upcomingPanelTitle: 'Upcoming', upcomingPanelAllLink: 'All →',
       upcomingPanelEmpty: 'No upcoming bookings',
-      lunchModalTitle: 'Add lunch break',
-      lunchModalMessage: 'Block Bay {bay} for a lunch break:\n\n{start} – {end} ({minutes} min)',
-      lunchModalConfirm: 'Add lunch break',
       deleteModalTitle: 'Delete Service Booking',
       deleteModalMessage: 'Are you sure you want to delete this booking? This action cannot be undone.',
       deleteModalConfirm: 'Yes, Delete',

@@ -1130,6 +1130,7 @@ export const ro: DeepPartial<Dictionary> = {
   },
   serviceBookings: {
     garage: {
+      slotLength: 'Durată', slotShorter: 'Mai scurt', slotLonger: 'Mai lung', slotBooking: 'Programare nouă', slotBookingHint: 'Deschide formularul cu ora deja completată', slotBreak: 'Pauză', slotBreakHint: 'Blochează rampa în acest interval', slotPastDay: 'Indisponibil, ziua a trecut',
       tabWorkshop: 'Atelier', tabHistory: 'Istoric', viewList: 'Listă', today: 'Astăzi', tomorrow: 'Mâine', show: 'Arată', hide: 'Ascunde',
       searchPlaceholder: 'Caută după înmatriculare', clearSearch: 'Șterge căutarea', searching: 'Se caută…',
       noMatch: 'Niciun vehicul pentru {reg}', noMatchHint: 'Verifică numărul sau scrie doar o parte din el.',
@@ -1292,9 +1293,6 @@ export const ro: DeepPartial<Dictionary> = {
       statsTotal: 'TOTAL', statsScheduled: 'PROGRAMATE', statsCompleted: 'FINALIZATE', statsAtGarage: 'La Garaj Extern',
       upcomingPanelTitle: 'Următoarele', upcomingPanelAllLink: 'Toate →',
       upcomingPanelEmpty: 'Nicio programare următoare',
-      lunchModalTitle: 'Adaugă pauză de masă',
-      lunchModalMessage: 'Blochează rampa {bay} pentru o pauză de masă:\n\n{start} – {end} ({minutes} min)',
-      lunchModalConfirm: 'Adaugă pauză de masă',
       deleteModalTitle: 'Șterge programarea service',
       deleteModalMessage: 'Sigur doriți să ștergeți această programare? Această acțiune nu poate fi anulată.',
       deleteModalConfirm: 'Da, șterge',

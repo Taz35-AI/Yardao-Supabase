@@ -1135,6 +1135,7 @@ export const bg: DeepPartial<Dictionary> = {
   },
   serviceBookings: {
     garage: {
+      slotLength: 'Продължителност', slotShorter: 'По-кратко', slotLonger: 'По-дълго', slotBooking: 'Нова резервация', slotBookingHint: 'Отваря формуляра с попълнен час', slotBreak: 'Почивка', slotBreakHint: 'Блокира бокса за това време', slotPastDay: 'Недостъпно, този ден е минал',
       tabWorkshop: 'Сервиз', tabHistory: 'История', viewList: 'Списък', today: 'Днес', tomorrow: 'Утре', show: 'Покажи', hide: 'Скрий',
       searchPlaceholder: 'Търси по рег. номер', clearSearch: 'Изчисти търсенето', searching: 'Търсене…',
       noMatch: 'Няма превозно средство с {reg}', noMatchHint: 'Провери номера или въведи само част от него.',
@@ -1297,9 +1298,6 @@ export const bg: DeepPartial<Dictionary> = {
       statsTotal: 'ОБЩО', statsScheduled: 'НАСРОЧЕНИ', statsCompleted: 'ЗАВЪРШЕНИ', statsAtGarage: 'В СЕРВИЗА',
       upcomingPanelTitle: 'Предстоящи', upcomingPanelAllLink: 'Всички →',
       upcomingPanelEmpty: 'Няма предстоящи заявки',
-      lunchModalTitle: 'Добави обедна почивка',
-      lunchModalMessage: 'Блокирай Бокс {bay} за обедна почивка:\n\n{start} – {end} ({minutes} мин)',
-      lunchModalConfirm: 'Добави обедна почивка',
       deleteModalTitle: 'Изтрий заявката за сервиз',
       deleteModalMessage: 'Сигурни ли сте, че искате да изтриете тази заявка? Това действие не може да бъде отменено.',
       deleteModalConfirm: 'Да, изтрий',

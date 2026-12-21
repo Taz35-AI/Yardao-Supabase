@@ -11,7 +11,7 @@
 // On < lg the columns stack vertically.
 'use client'
 
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Vehicle } from '@/lib/firestore'
 import { ServiceBooking } from '@/types/serviceBookings'
 import { Customer } from '@/types/customer'
@@ -19,6 +19,7 @@ import type { PartsStatus } from '@/lib/utils/partsStatus'
 import { useT } from '@/lib/i18n'
 
 import type { PrefillVehicle } from '../garage/VehicleSearchPanel'
+import type { SlotPick } from '../garage/SlotActionSheet'
 import { BookingFormPanel } from './BookingFormPanel'
 import { WorkshopScheduleGrid, FormSelection } from './WorkshopScheduleGrid'
 import { WorkshopGridFilters } from './WorkshopGridFilters'
@@ -50,6 +51,9 @@ export interface BookingWorkspaceProps {
   /** Start a new booking with this vehicle already filled in. Read once, when
    *  the workspace opens. */
   prefillVehicle?: PrefillVehicle
+  /** Start a new booking on these slots of `initialDate`. Read once, when the
+   *  workspace opens. */
+  prefillSlot?: SlotPick
   /** Save handler for EDIT mode — required when editingBooking is set. */
   onUpdate?: (
     booking: Omit<
@@ -87,6 +91,7 @@ export function BookingWorkspace({
   initialDate,
   editingBooking,
   prefillVehicle,
+  prefillSlot,
   onCreate,
   onUpdate,
   onClose,
@@ -102,11 +107,16 @@ export function BookingWorkspace({
   // Cell-pick state from the grid. Single click = slotCount 1; drag-select
   // across N consecutive cells = slotCount N. The form's DurationSection
   // is gone, so the slot range is the *only* duration source now.
-  const [pendingCell, setPendingCell] = useState<{
-    bay: number
-    timeSlot: string
-    slotCount: number
-  } | null>(null)
+  const [pendingCell, setPendingCell] = useState<SlotPick | null>(prefillSlot ?? null)
+
+  // Coming from the schedule the page may be scrolled down (phones above all),
+  // which would open the form somewhere in its middle.
+  const rootRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (prefillSlot) rootRef.current?.scrollIntoView({ block: 'start' })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const [formSelection, setFormSelection] = useState<FormSelection>({
     serviceBay: 1,
     timeSlot: null,
@@ -137,7 +147,7 @@ export function BookingWorkspace({
     // rest). The previous "rules / how-overlap-is-prevented" right rail
     // was removed — the grid + the form's inline availability checklist
     // cover the same ground without taking screen real estate.
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,480px)_minmax(0,1fr)]">
+    <div ref={rootRef} className="scroll-mt-20 grid gap-4 lg:grid-cols-[minmax(0,480px)_minmax(0,1fr)]">
       {/* LEFT — booking form */}
       <div className="min-h-[600px] lg:max-h-[calc(100vh-220px)]">
         <BookingFormPanel
