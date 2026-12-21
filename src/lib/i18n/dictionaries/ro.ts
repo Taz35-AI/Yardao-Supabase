@@ -1130,7 +1130,7 @@ export const ro: DeepPartial<Dictionary> = {
   },
   serviceBookings: {
     garage: {
-      slotLength: 'Durată', slotShorter: 'Mai scurt', slotLonger: 'Mai lung', slotBooking: 'Programare nouă', slotBookingHint: 'Deschide formularul cu ora deja completată', slotBreak: 'Pauză', slotBreakHint: 'Blochează rampa în acest interval', slotPastDay: 'Indisponibil, ziua a trecut',
+      slotStart: 'Început', slotEnd: 'Sfârșit', slotBooking: 'Programare nouă', slotBreak: 'Adaugă pauză', slotPastDay: 'Ziua a trecut, se poate adăuga doar o pauză.',
       tabWorkshop: 'Atelier', tabHistory: 'Istoric', viewList: 'Listă', today: 'Astăzi', tomorrow: 'Mâine', show: 'Arată', hide: 'Ascunde',
       searchPlaceholder: 'Caută după înmatriculare', clearSearch: 'Șterge căutarea', searching: 'Se caută…',
       noMatch: 'Niciun vehicul pentru {reg}', noMatchHint: 'Verifică numărul sau scrie doar o parte din el.',

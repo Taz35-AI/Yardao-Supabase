@@ -1654,7 +1654,7 @@ export const en = {
   },
   serviceBookings: {
     garage: {
-      slotLength: 'Length', slotShorter: 'Shorter', slotLonger: 'Longer', slotBooking: 'New booking', slotBookingHint: 'Opens the form with this time filled in', slotBreak: 'Break', slotBreakHint: 'Blocks the bay for this time', slotPastDay: 'Not available, this day has passed',
+      slotStart: 'Start', slotEnd: 'End', slotBooking: 'New booking', slotBreak: 'Add break', slotPastDay: 'This day has passed, so only a break can be added.',
       tabWorkshop: 'Workshop', tabHistory: 'History', viewList: 'List', today: 'Today', tomorrow: 'Tomorrow', show: 'Show', hide: 'Hide',
       searchPlaceholder: 'Find a vehicle by reg', clearSearch: 'Clear search', searching: 'Searching…',
       noMatch: 'No vehicle matches {reg}', noMatchHint: 'Check the registration, or type only part of it.',

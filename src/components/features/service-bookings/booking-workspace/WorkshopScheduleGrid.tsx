@@ -1147,6 +1147,7 @@ export function WorkshopScheduleGrid({
           }
           return (
             <div
+              data-picked-slots
               className="pointer-events-none m-0.5 rounded-lg border-2 border-dashed border-emerald-500 bg-emerald-500/5 flex items-center justify-center"
               style={{
                 gridColumn: cIdx + 2,

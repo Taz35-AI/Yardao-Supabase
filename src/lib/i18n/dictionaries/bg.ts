@@ -1135,7 +1135,7 @@ export const bg: DeepPartial<Dictionary> = {
   },
   serviceBookings: {
     garage: {
-      slotLength: 'Продължителност', slotShorter: 'По-кратко', slotLonger: 'По-дълго', slotBooking: 'Нова резервация', slotBookingHint: 'Отваря формуляра с попълнен час', slotBreak: 'Почивка', slotBreakHint: 'Блокира бокса за това време', slotPastDay: 'Недостъпно, този ден е минал',
+      slotStart: 'Начало', slotEnd: 'Край', slotBooking: 'Нова резервация', slotBreak: 'Добави почивка', slotPastDay: 'Този ден е минал, може да се добави само почивка.',
       tabWorkshop: 'Сервиз', tabHistory: 'История', viewList: 'Списък', today: 'Днес', tomorrow: 'Утре', show: 'Покажи', hide: 'Скрий',
       searchPlaceholder: 'Търси по рег. номер', clearSearch: 'Изчисти търсенето', searching: 'Търсене…',
       noMatch: 'Няма превозно средство с {reg}', noMatchHint: 'Провери номера или въведи само част от него.',

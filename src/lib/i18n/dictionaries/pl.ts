@@ -1136,7 +1136,7 @@ export const pl: DeepPartial<Dictionary> = {
   },
   serviceBookings: {
     garage: {
-      slotLength: 'Długość', slotShorter: 'Krócej', slotLonger: 'Dłużej', slotBooking: 'Nowa rezerwacja', slotBookingHint: 'Otwiera formularz z wypełnioną godziną', slotBreak: 'Przerwa', slotBreakHint: 'Blokuje stanowisko na ten czas', slotPastDay: 'Niedostępne, ten dzień już minął',
+      slotStart: 'Początek', slotEnd: 'Koniec', slotBooking: 'Nowa rezerwacja', slotBreak: 'Dodaj przerwę', slotPastDay: 'Ten dzień już minął, można dodać tylko przerwę.',
       tabWorkshop: 'Warsztat', tabHistory: 'Historia', viewList: 'Lista', today: 'Dziś', tomorrow: 'Jutro', show: 'Pokaż', hide: 'Ukryj',
       searchPlaceholder: 'Szukaj po numerze rej.', clearSearch: 'Wyczyść wyszukiwanie', searching: 'Szukanie…',
       noMatch: 'Brak pojazdu dla {reg}', noMatchHint: 'Sprawdź numer lub wpisz tylko jego część.',
