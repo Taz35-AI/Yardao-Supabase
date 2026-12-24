@@ -22,9 +22,12 @@ import { userProfileService } from '@/lib/firestore'
 import { isAdminRole } from '@/lib/permissions'
 import { useMechanics } from '@/hooks/useMechanics'
 import { useT } from '@/lib/i18n'
-import type { BodyshopJob, DailyLog, MaterialLine, DamageItem } from '@/types/bodyshop'
+import type { BodyshopJob, DailyLog, MaterialLine, DamageItem, JobPhoto } from '@/types/bodyshop'
 import type { StockPart } from '@/types/stock'
-import { workedBy } from '@/types/bodyshop'
+import { MAX_JOB_PHOTOS, workedBy } from '@/types/bodyshop'
+import type { DiagramChange } from '@/services/vehicleDiagramService'
+import { JobPhotos } from './JobPhotos'
+import { VehicleDiagram } from './VehicleDiagram'
 import { MechanicSelect, WorkSummary, usePersonLookup, type Person } from './StageMoveDialog'
 import {
   Avatar, BTN_PRIMARY, BTN_QUIET, FOCUS, ICON_BTN, ICON_BTN_DANGER, INK, INPUT, LABEL, LINE, MUTED,
@@ -798,6 +801,11 @@ interface JobDetailPanelProps {
   // 📝 Optional — notes on the job, readable by everyone in the organisation.
   onAddNote?: (jobId: string, text: string) => Promise<boolean>
   onDeleteNote?: (jobId: string, noteId: string) => Promise<boolean>
+  // Optional: the vehicle's damage diagram.
+  onChangeDiagram?: (jobId: string, change: DiagramChange) => Promise<boolean>
+  // Optional: photos of the damage, seen by everyone in the organisation.
+  onAddPhotos?: (jobId: string, photos: JobPhoto[]) => Promise<boolean>
+  onDeletePhoto?: (jobId: string, photoId: string) => Promise<boolean>
   // 👤 Optional — when supplied, shows the mechanic-assignment dropdown
   // and lets users (re)assign the job. Omitted by callers that don't
   // need the feature, keeping the component backward-compatible.
@@ -816,6 +824,9 @@ export function JobDetailPanel({
   damageOptions,
   onAddNote,
   onDeleteNote,
+  onChangeDiagram,
+  onAddPhotos,
+  onDeletePhoto,
   onAssignMechanic,
 }: JobDetailPanelProps) {
   const t = useT()
@@ -830,6 +841,7 @@ export function JobDetailPanel({
   const [userRole, setUserRole] = useState<'admin' | 'member' | 'mechanic' | 'garage_manager'>('member')
 
   const today = todayISO()
+  const photos = job.photos ?? []
 
   useEffect(() => {
     const loadOrg = async () => {
@@ -939,6 +951,38 @@ export function JobDetailPanel({
           damageOptions={damageOptions}
           userRole={userRole}
         />
+
+        {job.id && onChangeDiagram && (
+          <Section title={t('bodyshop.diagram.title')}>
+            <VehicleDiagram
+              key={job.id}
+              orgId={job.organizationId}
+              vehicle={{ vehicleId: job.vehicleId, registration: job.vehicleRegistration }}
+              own={{ type: job.diagramType ?? null, pins: job.damagePins ?? [] }}
+              onChangeOwn={change => onChangeDiagram(job.id!, change)}
+              damageLabels={(job.damages ?? []).map(d => d.description)}
+            />
+          </Section>
+        )}
+
+        {job.id && (onAddPhotos || photos.length > 0) && (
+          <Section
+            title={t('bodyshop.photos.title')}
+            aside={photos.length > 0 && <span className={`text-[13px] tabular-nums ${MUTED}`}>{photos.length} / {MAX_JOB_PHOTOS}</span>}
+          >
+            {/* Keyed, so an upload still running stays with its own job. */}
+            <JobPhotos
+              key={job.id}
+              photos={photos}
+              orgId={job.organizationId}
+              onAdd={onAddPhotos && (added => onAddPhotos(job.id!, added))}
+              onRemove={onDeletePhoto && (photo => {
+                if (window.confirm(t('bodyshop.photos.confirmRemove'))) onDeletePhoto(job.id!, photo.id)
+              })}
+              canRemove={photo => photo.createdBy === user?.uid || isAdminRole(userRole)}
+            />
+          </Section>
+        )}
 
         {/* Notes — one shared list per job, visible to all users */}
         <NotesSection

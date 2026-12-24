@@ -19,9 +19,10 @@ import { isAdminRole } from '@/lib/permissions'
 import { stockService } from '@/lib/services/stockService'  // ✅ For bodyshop parts → invoice integration
 import { toast } from 'sonner'
 import { logger } from '@/lib/logger'
+import { changeFleetDiagram, type Diagram, type DiagramChange } from '@/services/vehicleDiagramService'
 import { useT } from '@/lib/i18n'
-import type { BodyshopJob, DailyLog, MaterialLine, BodyshopStage, StageHours, DamageItem, JobNote } from '@/types/bodyshop'
-import { EMPTY_STAGE_HOURS } from '@/types/bodyshop'
+import type { BodyshopJob, DailyLog, MaterialLine, BodyshopStage, StageHours, DamageItem, JobNote, JobPhoto } from '@/types/bodyshop'
+import { EMPTY_STAGE_HOURS, MAX_JOB_PHOTOS } from '@/types/bodyshop'
 
 const JOBS_TABLE = 'bodyshop_jobs'
 const LOGS_TABLE = 'bodyshop_time_entries'
@@ -47,6 +48,8 @@ function rowToJob(row: any): BodyshopJob {
     stageHours: { ...DEFAULT_STAGE_HOURS, ...(j.stageHours || {}) },
     damages: Array.isArray(j.damages) ? j.damages : undefined,
     notes: Array.isArray(j.notes) ? j.notes : [],
+    photos: Array.isArray(j.photos) ? j.photos : [],
+    damagePins: Array.isArray(j.damagePins) ? j.damagePins : [],
   } as BodyshopJob
 }
 
@@ -140,6 +143,10 @@ export function useBodyshopJobs() {
     }
   }, [organizationId, loadJobs])
 
+  /** Marks photos with who added them. */
+  const signPhotos = (photos: JobPhoto[]): JobPhoto[] =>
+    photos.map(p => ({ ...p, createdBy: user?.uid, createdByName: userDisplayName }))
+
   // ── Create a new job ────────────────────────────────────────────────────────
   // 👤 Optional `assignedMechanic` parameter records which mechanic is
   // responsible for the new job. Backward compatible: existing call sites
@@ -151,8 +158,11 @@ export function useBodyshopJobs() {
     vehicleId?: string,
     damages?: import('@/types/bodyshop').DamageItem[],
     assignedMechanic?: { id: string; name: string } | null,
+    extras?: { photos?: JobPhoto[]; diagram?: Diagram },
   ): Promise<BodyshopJob | null> => {
     if (!organizationId || !user) return null
+
+    const photos = signPhotos(extras?.photos ?? []).slice(0, MAX_JOB_PHOTOS)
 
     const reg = registration.toUpperCase().trim()
 
@@ -181,6 +191,11 @@ export function useBodyshopJobs() {
       }
     }
 
+    // Marks made before the vehicle was recognised as a fleet one belong on the
+    // vehicle; for any other vehicle they are kept on the job.
+    const drawn = extras?.diagram
+    const jobDiagram = drawn?.type && !finalVehicleId ? drawn : null
+
     // Calculate next priority (add to end of queue)
     const queuedJobs = jobs.filter(j => j.stage === 'queued' && j.status === 'open')
     const maxPriority = queuedJobs.reduce((max, j) => Math.max(max, j.priority || 0), 0)
@@ -201,6 +216,8 @@ export function useBodyshopJobs() {
       createdByName: userDisplayName,
       createdAt: new Date().toISOString(),
       ...(damages && damages.length > 0 && { damages }),
+      ...(photos.length > 0 && { photos }),
+      ...(jobDiagram && { diagramType: jobDiagram.type, damagePins: jobDiagram.pins }),
       ...(assignedMechanic && assignedMechanic.id && {
         assignedMechanicId: assignedMechanic.id,
         assignedMechanicName: assignedMechanic.name,
@@ -225,6 +242,8 @@ export function useBodyshopJobs() {
           created_by_name: userDisplayName,
           created_at: newJob.createdAt,
           ...(damages && damages.length > 0 && { damages }),
+          ...(photos.length > 0 && { photos }),
+          ...(jobDiagram && { diagram_type: jobDiagram.type, damage_pins: jobDiagram.pins }),
           ...(assignedMechanic && assignedMechanic.id && {
             assigned_mechanic_id: assignedMechanic.id,
             assigned_mechanic_name: assignedMechanic.name,
@@ -234,6 +253,18 @@ export function useBodyshopJobs() {
         .single()
       if (error) throw error
       const created = { id: data.id as string, ...newJob }
+      if (finalVehicleId && drawn && drawn.pins.length > 0) {
+        try {
+          await changeFleetDiagram(
+            organizationId, finalVehicleId,
+            d => ({ type: d.type ?? drawn.type, pins: [...d.pins, ...drawn.pins] }),
+            { id: user.uid, name: userDisplayName },
+          )
+        } catch (err) {
+          logger.error('useBodyshopJobs: saving the diagram on the vehicle failed', err)
+          toast.error(t('bodyshop.diagram.saveFail'))
+        }
+      }
       setJobs(prev => [created, ...prev])
       toast.success(t('bodyshop.toast.jobOpened', { reg }))
       return created
@@ -373,28 +404,28 @@ export function useBodyshopJobs() {
     }
   }
 
-  // ── Job notes (visible to everyone in the organisation) ─────────────────────
-  // Notes live in a jsonb array on the job row. Each change re-reads the row
-  // first, so a note someone else added a moment ago is not overwritten.
-  const changeJobNotes = async (
+  // ── Job notes and photos (visible to everyone in the organisation) ──────────
+  // Each is a jsonb array on the job row. Every change re-reads the row first,
+  // so something another user added a moment ago is not overwritten.
+  const changeJobList = async <T extends JobNote | JobPhoto>(
+    column: 'notes' | 'photos',
     jobId: string,
-    change: (current: JobNote[]) => JobNote[],
-  ): Promise<boolean> => {
+    change: (current: T[]) => T[],
+  ): Promise<void> => {
     const { data, error: readError } = await supabase
       .from(JOBS_TABLE)
-      .select('notes')
+      .select(column)
       .eq('id', jobId)
       .single()
     if (readError) throw readError
-    const current: JobNote[] = Array.isArray(data?.notes) ? (data!.notes as JobNote[]) : []
-    const next = change(current)
+    const stored = (data as Record<string, unknown> | null)?.[column]
+    const next = change(Array.isArray(stored) ? (stored as T[]) : [])
     const { error } = await supabase
       .from(JOBS_TABLE)
-      .update({ notes: next, updated_at: new Date().toISOString() })
+      .update({ [column]: next, updated_at: new Date().toISOString() })
       .eq('id', jobId)
     if (error) throw error
-    setJobs(prev => prev.map(j => (j.id === jobId ? { ...j, notes: next } : j)))
-    return true
+    setJobs(prev => prev.map(j => (j.id === jobId ? { ...j, [column]: next } : j)))
   }
 
   const addJobNote = async (jobId: string, text: string): Promise<boolean> => {
@@ -408,7 +439,7 @@ export function useBodyshopJobs() {
       createdAt: new Date().toISOString(),
     }
     try {
-      await changeJobNotes(jobId, current => [...current, note])
+      await changeJobList<JobNote>('notes', jobId, current => [...current, note])
       toast.success(t('bodyshop.toast.noteAdded'))
       return true
     } catch (err) {
@@ -420,12 +451,58 @@ export function useBodyshopJobs() {
 
   const deleteJobNote = async (jobId: string, noteId: string): Promise<boolean> => {
     try {
-      await changeJobNotes(jobId, current => current.filter(n => n.id !== noteId))
+      await changeJobList<JobNote>('notes', jobId, current => current.filter(n => n.id !== noteId))
       toast.success(t('bodyshop.toast.noteRemoved'))
       return true
     } catch (err) {
       logger.error('useBodyshopJobs: deleteJobNote failed', err)
       toast.error(t('bodyshop.toast.noteFail'))
+      return false
+    }
+  }
+
+  const addJobPhotos = async (jobId: string, photos: JobPhoto[]): Promise<boolean> => {
+    try {
+      await changeJobList<JobPhoto>('photos', jobId, current => [...current, ...signPhotos(photos)].slice(0, MAX_JOB_PHOTOS))
+      return true
+    } catch (err) {
+      logger.error('useBodyshopJobs: addJobPhotos failed', err)
+      toast.error(t('bodyshop.photos.saveFail'))
+      return false
+    }
+  }
+
+  const deleteJobPhoto = async (jobId: string, photoId: string): Promise<boolean> => {
+    try {
+      await changeJobList<JobPhoto>('photos', jobId, current => current.filter(p => p.id !== photoId))
+      return true
+    } catch (err) {
+      logger.error('useBodyshopJobs: deleteJobPhoto failed', err)
+      toast.error(t('bodyshop.photos.saveFail'))
+      return false
+    }
+  }
+
+  // The diagram of a vehicle that is not in the fleet, kept on the job.
+  const changeJobDiagram = async (jobId: string, change: DiagramChange): Promise<boolean> => {
+    try {
+      const { data, error: readError } = await supabase
+        .from(JOBS_TABLE)
+        .select('diagram_type, damage_pins')
+        .eq('id', jobId)
+        .single()
+      if (readError) throw readError
+      const next = change({ type: data.diagram_type ?? null, pins: Array.isArray(data.damage_pins) ? data.damage_pins : [] })
+      const { error } = await supabase
+        .from(JOBS_TABLE)
+        .update({ diagram_type: next.type, damage_pins: next.pins, updated_at: new Date().toISOString() })
+        .eq('id', jobId)
+      if (error) throw error
+      setJobs(prev => prev.map(j => (j.id === jobId ? { ...j, diagramType: next.type, damagePins: next.pins } : j)))
+      return true
+    } catch (err) {
+      logger.error('useBodyshopJobs: changeJobDiagram failed', err)
+      toast.error(t('bodyshop.diagram.saveFail'))
       return false
     }
   }
@@ -748,6 +825,9 @@ const saveLog = async (
     saveDamageList,
     addJobNote,
     deleteJobNote,
+    addJobPhotos,
+    deleteJobPhoto,
+    changeJobDiagram,
     assignJobMechanic,
   }
 }

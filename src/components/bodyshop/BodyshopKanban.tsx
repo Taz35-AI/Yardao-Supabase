@@ -25,7 +25,7 @@ import { Trash2, GripVertical, StickyNote } from 'lucide-react'
 import type { BodyshopJob, BodyshopStage } from '@/types/bodyshop'
 import { BODYSHOP_STAGES } from '@/types/bodyshop'
 import { useT } from '@/lib/i18n'
-import { Avatar, FOCUS, INK, MUTED, Plate, StageBar, formatHours, stageVar, vehicleName } from './ui'
+import { Avatar, FOCUS, INK, MUTED, PhotoCount, Plate, StageBar, formatHours, stageVar, vehicleName } from './ui'
 
 const STAGES: BodyshopStage[] = BODYSHOP_STAGES
 
@@ -103,6 +103,8 @@ function JobCard({
             )}
           </ul>
         )}
+
+        <PhotoCount job={job} />
 
         {latestNote && (
           <p className="mt-2 flex items-start gap-1.5 rounded-md bg-[#fbf3d3] px-2 py-1.5 text-[13px] leading-snug text-[#4d400f] dark:bg-[#3a3214] dark:text-[#f1e3ab]">

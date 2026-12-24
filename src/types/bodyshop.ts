@@ -1,5 +1,7 @@
 // src/types/bodyshop.ts
 
+import type { DamagePin, VehicleDiagramType } from '@/components/common/DamageMapper/DamageMapper'
+
 export type BodyshopStage = 'queued' | 'prep' | 'paint' | 'polish' | 'finishing'
 
 // Kanban column order — the single source of truth for every stage list.
@@ -35,6 +37,18 @@ export interface JobNote {
   createdByName: string
   createdAt: string
 }
+
+// A photo on a job (damage, or a marked-up diagram). The file is in Storage;
+// only its link is kept here.
+export interface JobPhoto {
+  id: string
+  url: string
+  createdAt: string
+  createdBy?: string
+  createdByName?: string
+}
+
+export const MAX_JOB_PHOTOS = 25
 
 export interface MaterialLine {
   id: string
@@ -87,6 +101,11 @@ export interface BodyshopJob {
   damages?: DamageItem[]
   damagesEstimated?: boolean  // true once prep tech has saved estimates — locks the panel
   notes?: JobNote[]
+  photos?: JobPhoto[]
+  // The damage diagram of a vehicle that is NOT in the fleet. A fleet vehicle
+  // carries its own (vehicles.damage_pins), see vehicleDiagramService.
+  diagramType?: VehicleDiagramType | null
+  damagePins?: DamagePin[]
 
   // 👤 Mechanic assignment — optional. When set, identifies the mechanic
   // responsible for this job. Both fields written together (or both cleared)

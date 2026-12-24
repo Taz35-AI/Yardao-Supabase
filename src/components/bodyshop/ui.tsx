@@ -5,6 +5,7 @@
 'use client'
 
 import React from 'react'
+import { Camera } from 'lucide-react'
 import { useT } from '@/lib/i18n'
 import type { BodyshopJob, BodyshopStage } from '@/types/bodyshop'
 import { BODYSHOP_STAGES, stageConfigFor } from '@/types/bodyshop'
@@ -73,6 +74,19 @@ export function Avatar({ name, className = 'h-6 w-6 text-[10px]' }: { name: stri
   return (
     <span aria-hidden className={`inline-flex flex-shrink-0 items-center justify-center rounded-full bg-[#012619] font-semibold text-white dark:bg-[#72A68E] dark:text-[#012619] ${className}`}>
       {initials(name)}
+    </span>
+  )
+}
+
+/** How many photos a job has, for the board cards. */
+export function PhotoCount({ job }: { job: BodyshopJob }) {
+  const t = useT()
+  const count = job.photos?.length ?? 0
+  if (count === 0) return null
+  return (
+    <span className={`mt-2 flex items-center gap-1.5 text-[13px] ${MUTED}`}>
+      <Camera className="h-3.5 w-3.5 flex-shrink-0" aria-hidden />
+      {t(count === 1 ? 'bodyshop.photos.countOne' : 'bodyshop.photos.countMany', { count })}
     </span>
   )
 }

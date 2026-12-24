@@ -35,8 +35,10 @@ export async function compressImage(
   maxWidth = 1200,
   quality = 0.82
 ): Promise<string> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const img = new Image()
+    // Without this a file the browser cannot open would wait forever.
+    img.onerror = () => reject(new Error('Image could not be read'))
     img.onload = () => {
       const canvas = document.createElement('canvas')
 
@@ -51,6 +53,10 @@ export async function compressImage(
       canvas.height = height
 
       const ctx = canvas.getContext('2d')!
+      // JPEG has no transparency: without white behind it, a see-through PNG
+      // (a diagram, for example) comes out black.
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(0, 0, width, height)
       ctx.drawImage(img, 0, 0, width, height)
 
       // quality 0.82 = ~80% smaller than raw, visually identical
@@ -64,12 +70,13 @@ export async function uploadDamagePhoto(
   orgId: string,
   registration: string,
   pinId: string,
-  base64: string
+  base64: string,
+  maxWidth?: number
 ): Promise<string> {
   const path = `${orgId}/${registration}/${pinId}_${Date.now()}.jpg`
 
   // 🔥 Compress before upload
-  const compressed = await compressImage(base64)
+  const compressed = await compressImage(base64, maxWidth)
 
   const res = await fetch(compressed)
   const blob = await res.blob()

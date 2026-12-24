@@ -26,18 +26,21 @@ import { Navigation } from '@/components/Navigation'
 import { useBodyshopJobs } from '@/hooks/useBodyshopJobs'
 import { useMechanics } from '@/hooks/useMechanics'
 import { JobDetailPanel } from '@/components/bodyshop/JobDetailPanel'
+import { JobPhotos } from '@/components/bodyshop/JobPhotos'
+import { VehicleDiagram } from '@/components/bodyshop/VehicleDiagram'
+import type { Diagram } from '@/services/vehicleDiagramService'
 import { BodyshopKanban } from '@/components/bodyshop/BodyshopKanban'
 import { vehicleService, userProfileService } from '@/lib/firestore'
 import { useAuth } from '@/contexts/AuthContext'
 import { useT, useLang } from '@/lib/i18n'
-import type { BodyshopJob, BodyshopStage, DamageItem } from '@/types/bodyshop'
-import { BODYSHOP_STAGES } from '@/types/bodyshop'
+import type { BodyshopJob, BodyshopStage, DamageItem, JobPhoto } from '@/types/bodyshop'
+import { BODYSHOP_STAGES, MAX_JOB_PHOTOS } from '@/types/bodyshop'
 import type { Vehicle } from '@/types'
 import { StaffActivityModal } from '@/components/bodyshop/StaffActivityModal'
 import { StageMoveDialog, type StageMoveResult } from '@/components/bodyshop/StageMoveDialog'
 import {
   Avatar, BTN_PRIMARY, BTN_QUIET, FOCUS, ICON_BTN, ICON_BTN_DANGER, INK, INPUT, LABEL, LINE, MUTED,
-  Plate, STAGE_TINT, StageBar, StageChip, formatHours, stageVar, vehicleName,
+  PhotoCount, Plate, STAGE_TINT, StageBar, StageChip, formatHours, stageVar, vehicleName,
 } from '@/components/bodyshop/ui'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -727,7 +730,7 @@ function NewJobForm({
   // 👤 Optional `assignedMechanic` — captured at creation time when an
   // admin already knows who'll do the work. Backward compatible: existing
   // callers that don't read it just ignore the parameter.
-  onSubmit: (reg: string, make?: string, model?: string, vehicleId?: string, damages?: DamageItem[], assignedMechanic?: { id: string; name: string } | null) => void
+  onSubmit: (reg: string, make?: string, model?: string, vehicleId?: string, damages?: DamageItem[], assignedMechanic?: { id: string; name: string } | null, extras?: { photos: JobPhoto[]; diagram: Diagram }) => void
   onCancel: () => void
   loading: boolean
   organizationId: string | null
@@ -750,6 +753,15 @@ function NewJobForm({
   const [damageInput, setDamageInput] = useState('')
   const [showDamageDropdown, setShowDamageDropdown] = useState(false)
   const damageInputRef = useRef<HTMLInputElement>(null)
+
+  // Photos upload as soon as they are picked; Add waits until they are done.
+  const [photos, setPhotos] = useState<JobPhoto[]>([])
+  const [uploading, setUploading] = useState(false)
+
+  // A fleet vehicle brings its own diagram; this one is for any other vehicle.
+  const [diagram, setDiagram] = useState<Diagram>({ type: null, pins: [] })
+  const plain = (r: string) => r.toUpperCase().replace(/\s+/g, '')
+  const fleetVehicle = selectedVehicle ?? searchResults.find(v => plain(v.registration) === plain(reg)) ?? null
 
   const damageOptions = lang === 'ro' ? DAMAGE_OPTIONS_RO : lang === 'bg' ? DAMAGE_OPTIONS_BG : lang === 'pl' ? DAMAGE_OPTIONS_PL : DAMAGE_OPTIONS
   const filteredDamageOptions = damageOptions.filter(opt =>
@@ -829,7 +841,7 @@ function NewJobForm({
 
   const handleSubmit = () => {
     const cleaned = reg.toUpperCase().replace(/\s+/g, '').trim()
-    if (!cleaned) return
+    if (!cleaned || loading || uploading) return
     // A description typed in the damage box but not yet added with "+" / Enter
     // still belongs to this job — without this it was silently dropped.
     const pending = damageInput.trim()
@@ -846,9 +858,9 @@ function NewJobForm({
       selectedVehicle &&
       selectedVehicle.registration.toUpperCase().replace(/\s+/g, '') === cleaned
     ) {
-      onSubmit(reg, selectedVehicle?.make, selectedVehicle?.model, selectedVehicle?.id, allDamages, mechParam)
+      onSubmit(reg, selectedVehicle?.make, selectedVehicle?.model, selectedVehicle?.id, allDamages, mechParam, { photos, diagram })
     } else {
-      onSubmit(cleaned, undefined, undefined, undefined, allDamages, mechParam)
+      onSubmit(cleaned, undefined, undefined, undefined, allDamages, mechParam, { photos, diagram })
     }
   }
 
@@ -1021,12 +1033,37 @@ function NewJobForm({
             <p className={`mt-2 text-[13px] ${MUTED}`}>{t('bodyshop.page.damageHint')}</p>
           )}
         </div>
+
+        <div>
+          <span className={LABEL}>{t('bodyshop.diagram.title')} {t('bodyshop.common.optional')}</span>
+          <VehicleDiagram
+            orgId={organizationId}
+            vehicle={fleetVehicle ? { vehicleId: fleetVehicle.id, registration: fleetVehicle.registration } : null}
+            own={diagram}
+            onChangeOwn={change => { setDiagram(change); return true }}
+            damageLabels={damages.map(d => d.description)}
+          />
+        </div>
+
+        <div>
+          <div className="flex items-baseline justify-between">
+            <span className={LABEL}>{t('bodyshop.photos.title')} {t('bodyshop.common.optional')}</span>
+            {photos.length > 0 && <span className={`text-[13px] tabular-nums ${MUTED}`}>{photos.length} / {MAX_JOB_PHOTOS}</span>}
+          </div>
+          <JobPhotos
+            photos={photos}
+            orgId={organizationId}
+            onAdd={added => { setPhotos(prev => [...prev, ...added]); return true }}
+            onRemove={photo => setPhotos(prev => prev.filter(p => p.id !== photo.id))}
+            onBusyChange={setUploading}
+          />
+        </div>
       </div>
 
       <div className={`flex justify-end gap-2.5 border-t px-5 py-3.5 ${LINE}`}>
         <button onClick={onCancel} className={`flex-1 sm:flex-none ${BTN_QUIET}`}>{t('bodyshop.common.cancel')}</button>
-        <button onClick={handleSubmit} disabled={!reg.trim() || loading} className={`flex-1 disabled:opacity-40 sm:min-w-32 sm:flex-none ${BTN_PRIMARY}`}>
-          {loading ? '…' : t('bodyshop.common.add')}
+        <button onClick={handleSubmit} disabled={!reg.trim() || loading || uploading} className={`flex-1 disabled:opacity-40 sm:min-w-32 sm:flex-none ${BTN_PRIMARY}`}>
+          {uploading ? t('bodyshop.photos.uploading') : loading ? '…' : t('bodyshop.common.add')}
         </button>
       </div>
     </div>
@@ -1088,6 +1125,7 @@ function CardDetails({ job }: { job: BodyshopJob }) {
       {damages.length > 0 && (
         <p className={`mt-1.5 line-clamp-2 text-sm leading-snug ${INK}`}>{damages.map(d => d.description).join(', ')}</p>
       )}
+      <PhotoCount job={job} />
       {notes.length > 0 && (
         <p className="mt-2 flex items-start gap-1.5 rounded-md bg-[#fbf3d3] px-2 py-1.5 text-[13px] leading-snug text-[#4d400f] dark:bg-[#3a3214] dark:text-[#f1e3ab]">
           <StickyNote className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" aria-hidden />
@@ -1288,6 +1326,9 @@ export default function BodyshopPage() {
     saveDamageList,
     addJobNote,
     deleteJobNote,
+    addJobPhotos,
+    deleteJobPhoto,
+    changeJobDiagram,
     assignJobMechanic,
   } = useBodyshopJobs()
   const { mechanics } = useMechanics()
@@ -1342,9 +1383,10 @@ export default function BodyshopPage() {
     vehicleId?: string,
     damages?: DamageItem[],
     assignedMechanic?: { id: string; name: string } | null,
+    extras?: { photos: JobPhoto[]; diagram: Diagram },
   ) => {
     setCreatingJob(true)
-    const job = await createJob(reg, make, model, vehicleId, damages, assignedMechanic)
+    const job = await createJob(reg, make, model, vehicleId, damages, assignedMechanic, extras)
     setCreatingJob(false)
     if (job) {
       setShowNewForm(false)
@@ -1543,6 +1585,9 @@ export default function BodyshopPage() {
                       damageOptions={damageOptions}
                       onAddNote={addJobNote}
                       onDeleteNote={deleteJobNote}
+                onChangeDiagram={changeJobDiagram}
+                onAddPhotos={addJobPhotos}
+                onDeletePhoto={deleteJobPhoto}
                       onAssignMechanic={assignJobMechanic}
                     />
                   </div>
@@ -1564,6 +1609,9 @@ export default function BodyshopPage() {
                   damageOptions={damageOptions}
                   onAddNote={addJobNote}
                   onDeleteNote={deleteJobNote}
+                onChangeDiagram={changeJobDiagram}
+                onAddPhotos={addJobPhotos}
+                onDeletePhoto={deleteJobPhoto}
                   onAssignMechanic={assignJobMechanic}
                 />
               </div>
