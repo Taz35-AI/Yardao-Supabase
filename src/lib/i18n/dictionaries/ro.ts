@@ -2433,6 +2433,14 @@ export const ro: DeepPartial<Dictionary> = {
       countOne: '{count} poză',
       countMany: '{count} poze',
     },
+    fixed: {
+      title: 'Ce marcaje sunt reparate?',
+      hint: 'Bifează-le pe cele de șters de pe vehicul.',
+      all: 'Selectează tot',
+      none: 'Debifează tot',
+      loadFail: 'Marcajele nu au putut fi încărcate. Poți finaliza lucrarea și le poți șterge mai târziu.',
+      saveFail: 'Lucrarea este finalizată, dar marcajele reparate nu au putut fi șterse',
+    },
     diagram: {
       title: 'Diagrama daunelor',
       tapHint: 'Apasă pe diagramă unde este dauna.',

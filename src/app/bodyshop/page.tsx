@@ -28,10 +28,12 @@ import { useMechanics } from '@/hooks/useMechanics'
 import { JobDetailPanel } from '@/components/bodyshop/JobDetailPanel'
 import { JobPhotos } from '@/components/bodyshop/JobPhotos'
 import { VehicleDiagram } from '@/components/bodyshop/VehicleDiagram'
-import type { Diagram } from '@/services/vehicleDiagramService'
+import { changeFleetDiagram, type Diagram, type DiagramChange } from '@/services/vehicleDiagramService'
 import { BodyshopKanban } from '@/components/bodyshop/BodyshopKanban'
 import { vehicleService, userProfileService } from '@/lib/firestore'
 import { useAuth } from '@/contexts/AuthContext'
+import { toast } from 'sonner'
+import { logger } from '@/lib/logger'
 import { useT, useLang } from '@/lib/i18n'
 import type { BodyshopJob, BodyshopStage, DamageItem, JobPhoto } from '@/types/bodyshop'
 import { BODYSHOP_STAGES, MAX_JOB_PHOTOS } from '@/types/bodyshop'
@@ -1413,6 +1415,20 @@ export default function BodyshopPage() {
     setMoveRequest({ jobId, target: stage })
   }
 
+  const [diagramKey, setDiagramKey] = useState(0)
+  const removeFixedMarks = async (jobId: string, { vehicleId, ids }: NonNullable<StageMoveResult['fixedMarks']>) => {
+    const change: DiagramChange = d => ({ ...d, pins: d.pins.filter(p => !ids.includes(p.id)) })
+    if (!vehicleId) { await changeJobDiagram(jobId, change); return }
+    if (!localOrgId || !user) return
+    try {
+      await changeFleetDiagram(localOrgId, vehicleId, change, { id: user.uid, name: user.displayName || user.email || 'Unknown' })
+      setDiagramKey(k => k + 1)
+    } catch (err) {
+      logger.error('Bodyshop: removing the fixed marks failed', err)
+      toast.error(t('bodyshop.fixed.saveFail'))
+    }
+  }
+
   const confirmMove = async (result: StageMoveResult) => {
     if (!moveRequest || !moveJob?.id) return
     const id = moveJob.id
@@ -1423,7 +1439,8 @@ export default function BodyshopPage() {
       if (!saved) return
     }
     if (moveRequest.target === 'complete') {
-      await setJobStatus(id, 'complete')
+      if (!(await setJobStatus(id, 'complete'))) return
+      if (result.fixedMarks) await removeFixedMarks(id, result.fixedMarks)
     } else {
       if (result.nextMechanic !== undefined) await assignJobMechanic(id, result.nextMechanic)
       await moveToStage(id, moveRequest.target)
@@ -1585,6 +1602,7 @@ export default function BodyshopPage() {
                       damageOptions={damageOptions}
                       onAddNote={addJobNote}
                       onDeleteNote={deleteJobNote}
+                diagramKey={diagramKey}
                 onChangeDiagram={changeJobDiagram}
                 onAddPhotos={addJobPhotos}
                 onDeletePhoto={deleteJobPhoto}
@@ -1609,6 +1627,7 @@ export default function BodyshopPage() {
                   damageOptions={damageOptions}
                   onAddNote={addJobNote}
                   onDeleteNote={deleteJobNote}
+                diagramKey={diagramKey}
                 onChangeDiagram={changeJobDiagram}
                 onAddPhotos={addJobPhotos}
                 onDeletePhoto={deleteJobPhoto}

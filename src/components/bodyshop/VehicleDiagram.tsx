@@ -27,11 +27,11 @@ import { BTN_PRIMARY, BTN_QUIET, FOCUS, ICON_BTN, INK, INPUT, LABEL, LINE, MUTED
 const PLAIN_MARK = 'Damage'
 const KNOWN_LABELS = [PLAIN_MARK, ...DAMAGE_PRESETS]
 const SEVERITIES = ['minor', 'moderate', 'severe'] as const
-const photoOf = (pin: DamagePin) => pin.photoUrl || pin.photoBase64 || null
-const knownType = (type: string | null) => DIAGRAM_OPTIONS.some(o => o.value === type)
+export const photoOf = (pin: DamagePin) => pin.photoUrl || pin.photoBase64 || null
+export const knownType = (type: string | null) => DIAGRAM_OPTIONS.some(o => o.value === type)
 
 /** Ready-made damage names are stored in English, like on the other pages. */
-function useLabelText() {
+export function useLabelText() {
   const t = useT()
   return (label: string) => (KNOWN_LABELS.includes(label) ? t(`bodyshop.diagram.label${label}`) : label)
 }
@@ -230,7 +230,7 @@ export function VehicleDiagram({ orgId, vehicle, own, onChangeOwn, damageLabels 
   )
 }
 
-function PinNumber({ n, severity }: { n: number; severity: DamagePin['severity'] }) {
+export function PinNumber({ n, severity }: { n: number; severity: DamagePin['severity'] }) {
   const colour = (SEVERITY_CONFIG[severity] ?? SEVERITY_CONFIG.minor).dot
   return (
     <span

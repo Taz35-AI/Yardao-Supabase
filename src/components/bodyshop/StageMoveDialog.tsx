@@ -1,7 +1,8 @@
 // src/components/bodyshop/StageMoveDialog.tsx
 // Opens when a job moves forward a stage, or is marked complete. Asks for the
 // hours on the stage being finished and who did them, then who takes the next
-// stage. When completing, shows everyone who worked on the vehicle instead.
+// stage. When completing, asks which marks on the diagram are fixed and shows
+// everyone who worked on the vehicle instead.
 'use client'
 
 import React, { useEffect, useMemo, useRef, useState } from 'react'
@@ -10,6 +11,7 @@ import { useT } from '@/lib/i18n'
 import { useMechanics } from '@/hooks/useMechanics'
 import type { BodyshopJob, BodyshopStage, DailyLog } from '@/types/bodyshop'
 import { BODYSHOP_STAGES, workedBy } from '@/types/bodyshop'
+import { FixedMarks, useJobDiagram } from './FixedMarks'
 import { Avatar, BTN_PRIMARY, BTN_QUIET, ICON_BTN, INK, INPUT, LABEL, LINE, MUTED, Plate, StageChip, formatHours } from './ui'
 
 export type Person = { id: string; name: string }
@@ -19,6 +21,8 @@ export interface StageMoveResult {
   hours?: { hours: number; mechanic: Person | null }
   /** Who takes the next stage; undefined = leave the assignment as it is. */
   nextMechanic?: Person | null
+  /** Marks to take off the diagram; vehicleId is null when the job carries it. */
+  fixedMarks?: { vehicleId: string | null; ids: string[] }
 }
 
 function todayISO() {
@@ -137,6 +141,8 @@ export function StageMoveDialog({ job, target, loadLogs, onConfirm, onClose }: S
 
   const fromStage = job.stage
   const completing = target === 'complete'
+  const diagram = useJobDiagram(job, completing)
+  const [fixed, setFixed] = useState<string[]>([])
   const asksHours = fromStage !== 'queued'
   const movingForward = !completing && BODYSHOP_STAGES.indexOf(target) > BODYSHOP_STAGES.indexOf(fromStage)
   // Nobody works a job while it waits in the queue.
@@ -164,7 +170,7 @@ export function StageMoveDialog({ job, target, loadLogs, onConfirm, onClose }: S
   // Moving on needs hours on the stage being left. Moving back or completing
   // only offers the box, as a job can go back before anyone worked on it.
   const needsHours = asksHours && movingForward && loggedHours === 0
-  const canConfirm = logs !== null && !saving && !badHours && (!needsHours || typedHours)
+  const canConfirm = logs !== null && !(completing && diagram === 'loading') && !saving && !badHours && (!needsHours || typedHours)
     && (!typedHours || !hasMechanics || !!workerId)
 
   // The completion summary includes the hours being added now.
@@ -186,6 +192,9 @@ export function StageMoveDialog({ job, target, loadLogs, onConfirm, onClose }: S
     if (asksNext && hasMechanics) {
       const next = nextChoice === 'same' && assigned ? assigned : lookup(nextId, assigned)
       if ((next?.id ?? null) !== (assigned?.id ?? null)) result.nextMechanic = next
+    }
+    if (completing && typeof diagram === 'object' && fixed.length > 0) {
+      result.fixedMarks = { vehicleId: diagram.vehicleId, ids: fixed }
     }
     try { await onConfirm(result) } finally { setSaving(false) }
   }
@@ -293,6 +302,15 @@ export function StageMoveDialog({ job, target, loadLogs, onConfirm, onClose }: S
               ) : (
                 <MechanicSelect value={nextId} onChange={setNextId} placeholder={t('bodyshop.job.unassigned')} />
               )}
+            </div>
+          )}
+
+          {completing && diagram === 'failed' && (
+            <p className={`text-sm ${section} ${MUTED}`}>{t('bodyshop.fixed.loadFail')}</p>
+          )}
+          {completing && typeof diagram === 'object' && diagram.pins.length > 0 && (
+            <div className={section}>
+              <FixedMarks diagram={diagram} fixed={fixed} onChange={setFixed} />
             </div>
           )}
 

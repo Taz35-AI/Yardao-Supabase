@@ -802,6 +802,8 @@ interface JobDetailPanelProps {
   onAddNote?: (jobId: string, text: string) => Promise<boolean>
   onDeleteNote?: (jobId: string, noteId: string) => Promise<boolean>
   // Optional: the vehicle's damage diagram.
+  /** Changes when the marks were changed elsewhere, to load them again. */
+  diagramKey?: number
   onChangeDiagram?: (jobId: string, change: DiagramChange) => Promise<boolean>
   // Optional: photos of the damage, seen by everyone in the organisation.
   onAddPhotos?: (jobId: string, photos: JobPhoto[]) => Promise<boolean>
@@ -824,6 +826,7 @@ export function JobDetailPanel({
   damageOptions,
   onAddNote,
   onDeleteNote,
+  diagramKey = 0,
   onChangeDiagram,
   onAddPhotos,
   onDeletePhoto,
@@ -955,7 +958,7 @@ export function JobDetailPanel({
         {job.id && onChangeDiagram && (
           <Section title={t('bodyshop.diagram.title')}>
             <VehicleDiagram
-              key={job.id}
+              key={`${job.id}-${diagramKey}`}
               orgId={job.organizationId}
               vehicle={{ vehicleId: job.vehicleId, registration: job.vehicleRegistration }}
               own={{ type: job.diagramType ?? null, pins: job.damagePins ?? [] }}

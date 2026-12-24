@@ -3114,6 +3114,14 @@ export const en = {
       countOne: '{count} photo',
       countMany: '{count} photos',
     },
+    fixed: {
+      title: 'Which marks are fixed?',
+      hint: 'Tick the ones to remove from the vehicle.',
+      all: 'Select all',
+      none: 'Clear all',
+      loadFail: 'Could not load the damage marks. You can still complete the job and remove them later.',
+      saveFail: 'The job is complete, but the fixed marks could not be removed',
+    },
     diagram: {
       title: 'Damage diagram',
       tapHint: 'Tap the diagram where the damage is.',

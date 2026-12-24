@@ -2439,6 +2439,14 @@ export const pl: DeepPartial<Dictionary> = {
       countOne: '{count} zdjęcie',
       countMany: 'Zdjęcia: {count}',
     },
+    fixed: {
+      title: 'Które uszkodzenia są naprawione?',
+      hint: 'Zaznacz te, które usunąć z pojazdu.',
+      all: 'Zaznacz wszystkie',
+      none: 'Odznacz wszystkie',
+      loadFail: 'Nie udało się wczytać uszkodzeń. Możesz zakończyć zlecenie i usunąć je później.',
+      saveFail: 'Zlecenie zakończone, ale nie udało się usunąć naprawionych uszkodzeń',
+    },
     diagram: {
       title: 'Schemat uszkodzeń',
       tapHint: 'Dotknij schematu w miejscu uszkodzenia.',

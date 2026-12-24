@@ -572,8 +572,8 @@ export function useBodyshopJobs() {
   }
 
   // ── Mark job complete / reopen ──────────────────────────────────────────────
-  const setJobStatus = async (jobId: string, status: 'open' | 'complete') => {
-    if (!user) return
+  const setJobStatus = async (jobId: string, status: 'open' | 'complete'): Promise<boolean> => {
+    if (!user) return false
 
     // deleteField() → null when reopening, so the completion attribution clears.
     const supabaseUpdates =
@@ -611,9 +611,11 @@ export function useBodyshopJobs() {
       )
 
       toast.success(t(status === 'complete' ? 'bodyshop.toast.markedComplete' : 'bodyshop.toast.reopened'))
+      return true
     } catch (err) {
       logger.error('useBodyshopJobs: setJobStatus failed', err)
       toast.error(t('bodyshop.toast.statusFail'))
+      return false
     }
   }
 
