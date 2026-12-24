@@ -9,7 +9,7 @@ import { ArrowRight, ChevronDown, X } from 'lucide-react'
 import { useT } from '@/lib/i18n'
 import { useMechanics } from '@/hooks/useMechanics'
 import type { BodyshopJob, BodyshopStage, DailyLog } from '@/types/bodyshop'
-import { stageConfigFor, workedBy } from '@/types/bodyshop'
+import { BODYSHOP_STAGES, stageConfigFor, workedBy } from '@/types/bodyshop'
 
 export type Person = { id: string; name: string }
 
@@ -159,6 +159,9 @@ export function StageMoveDialog({ job, target, loadLogs, onConfirm, onClose }: S
   const fromStage = job.stage
   const completing = target === 'complete'
   const asksHours = fromStage !== 'queued'
+  const movingForward = !completing && BODYSHOP_STAGES.indexOf(target) > BODYSHOP_STAGES.indexOf(fromStage)
+  // Nobody works a job while it waits in the queue.
+  const asksNext = !completing && target !== 'queued'
   const hasMechanics = mechanics.length > 0 || !!assigned
 
   useEffect(() => {
@@ -179,8 +182,9 @@ export function StageMoveDialog({ job, target, loadLogs, onConfirm, onClose }: S
   const hoursNum = parseFloat(hours)
   const typedHours = hours.trim() !== '' && !isNaN(hoursNum) && hoursNum > 0 && hoursNum <= 24
   const badHours = hours.trim() !== '' && !typedHours
-  // Moving on needs hours on the stage being left; completing does not, as before.
-  const needsHours = asksHours && !completing && loggedHours === 0
+  // Moving on needs hours on the stage being left. Moving back or completing
+  // only offers the box, as a job can go back before anyone worked on it.
+  const needsHours = asksHours && movingForward && loggedHours === 0
   const canConfirm = logs !== null && !saving && !badHours && (!needsHours || typedHours)
     && (!typedHours || !hasMechanics || !!workerId)
 
@@ -200,7 +204,7 @@ export function StageMoveDialog({ job, target, loadLogs, onConfirm, onClose }: S
     setSaving(true)
     const result: StageMoveResult = {}
     if (typedHours) result.hours = { hours: hoursNum, mechanic: worker }
-    if (!completing && hasMechanics) {
+    if (asksNext && hasMechanics) {
       const next = nextChoice === 'same' && assigned ? assigned : lookup(nextId, assigned)
       if ((next?.id ?? null) !== (assigned?.id ?? null)) result.nextMechanic = next
     }
@@ -289,7 +293,7 @@ export function StageMoveDialog({ job, target, loadLogs, onConfirm, onClose }: S
             </div>
           )}
 
-          {!completing && hasMechanics && (
+          {asksNext && hasMechanics && (
             <div className={section}>
               <p className="text-sm font-semibold text-[#012619] mb-3">{t('bodyshop.move.whoNext', { stage: toLabel })}</p>
               {assigned ? (

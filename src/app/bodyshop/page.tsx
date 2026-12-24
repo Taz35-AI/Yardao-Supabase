@@ -1494,11 +1494,10 @@ export default function BodyshopPage() {
     await setJobStatus(jobId, status)
   }
 
-  // Moving back is free; moving forward asks for hours and the next mechanic.
+  // Every move, forward or back, asks for hours and who takes the next stage.
   const requestMove = (jobId: string, stage: BodyshopStage) => {
     const job = jobs.find(j => j.id === jobId)
     if (!job || job.stage === stage) return
-    if (STAGES_ORDER.indexOf(stage) < STAGES_ORDER.indexOf(job.stage)) { moveToStage(jobId, stage); return }
     setMoveRequest({ jobId, target: stage })
   }
 
