@@ -2411,9 +2411,9 @@ export const ro: DeepPartial<Dictionary> = {
   },
   bodyshop: {
     stage: { queued: 'În așteptare', prep: 'Pregătire', paint: 'Vopsire', polish: 'Polish', finishing: 'Finisare' },
-    common: { cancel: 'Anulează', delete: 'Șterge', save: 'Salvează', saving: 'Se salvează…', edit: 'Editează', add: 'Adaugă', optional: '(opțional)' },
+    common: { close: 'Închide', cancel: 'Anulează', delete: 'Șterge', save: 'Salvează', saving: 'Se salvează…', edit: 'Editează', add: 'Adaugă', optional: '(opțional)' },
     page: {
-      title: 'TINICHIGERIE',
+      title: 'Tinichigerie',
       deleteJobTitle: 'Ștergi lucrarea?',
       deleteJobBody: 'Aceasta va șterge definitiv lucrarea și toate orele înregistrate. Această acțiune este ireversibilă.',
       completedSummary: 'Finalizat {date} · {hours} în total',

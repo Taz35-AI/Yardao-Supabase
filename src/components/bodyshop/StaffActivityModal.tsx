@@ -6,10 +6,11 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { X, Users, Clock, Loader2, ChevronDown, ChevronUp, Calendar } from 'lucide-react'
+import { X, Loader2, ChevronDown } from 'lucide-react'
 import { supabase } from '@/lib/supabaseClient'
 import { logger } from '@/lib/logger'
 import { useT } from '@/lib/i18n'
+import { FOCUS, INK, LINE, MUTED, Plate, formatHours, initials } from './ui'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -38,15 +39,6 @@ interface DaySummary {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function formatHours(h: number) {
-  if (!h) return '0h'
-  const hrs = Math.floor(h)
-  const mins = Math.round((h - hrs) * 60)
-  if (hrs === 0) return `${mins}m`
-  if (mins === 0) return `${hrs}h`
-  return `${hrs}h ${mins}m`
-}
-
 function formatDisplayDate(iso: string) {
   const d = new Date(iso + 'T00:00:00')
   const today = new Date().toISOString().split('T')[0]
@@ -61,15 +53,6 @@ function formatDisplayDate(iso: string) {
     month: 'short',
     year: 'numeric',
   })
-}
-
-function getInitials(name: string) {
-  return name
-    .split(' ')
-    .map(n => n[0])
-    .join('')
-    .toUpperCase()
-    .slice(0, 2)
 }
 
 // Solid avatar colours that read well on a white background
@@ -110,85 +93,50 @@ function DayCard({
   const [open, setOpen] = useState(defaultOpen)
 
   return (
-    <div className="rounded-xl border border-[#e2e8e5] overflow-hidden shadow-sm">
-
-      {/* ── Day header ── */}
+    <section className={`overflow-hidden rounded-xl border bg-white dark:bg-gray-800 ${LINE}`}>
       <button
         onClick={() => setOpen(v => !v)}
-        className="w-full flex items-center gap-3 px-5 py-3.5 bg-[#f6f8f7] hover:bg-[#edf2ef] transition-colors text-left"
+        aria-expanded={open}
+        className={`flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[#f3f7f5] dark:hover:bg-gray-700/60 ${FOCUS}`}
       >
-        {/* Calendar icon */}
-        <div className="w-8 h-8 rounded-lg bg-[#012619] flex items-center justify-center flex-shrink-0">
-          <Calendar className="w-4 h-4 text-[#b3f243]" />
-        </div>
-
-        {/* Date + subtitle */}
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-bold text-[#012619]">{day.displayDate === 'Today' ? t('bodyshop.staff.todayLabel') : day.displayDate === 'Yesterday' ? t('bodyshop.staff.yesterday') : day.displayDate}</p>
-          <p className="text-[11px] text-[#72A68E] mt-0.5">
+        <ChevronDown className={`h-4 w-4 flex-shrink-0 transition-transform ${MUTED} ${open ? '' : '-rotate-90'}`} aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span className={`block text-[15px] font-semibold ${INK}`}>{day.displayDate === 'Today' ? t('bodyshop.staff.todayLabel') : day.displayDate === 'Yesterday' ? t('bodyshop.staff.yesterday') : day.displayDate}</span>
+          <span className={`block text-[13px] ${MUTED}`}>
             {t(day.users.length === 1 ? 'bodyshop.staff.memberCountOne' : 'bodyshop.staff.memberCountMany', { count: day.users.length })}
-          </p>
-        </div>
-
-        {/* Total hours — lime pill, brand accent */}
-        <span className="flex-shrink-0 text-xs font-bold text-[#012619] bg-[#b3f243] px-2.5 py-1 rounded-lg">
-          {formatHours(day.totalHours)}
+          </span>
         </span>
-
-        <span className="flex-shrink-0 text-[#72A68E] ml-1">
-          {open ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-        </span>
+        <span className={`flex-shrink-0 text-lg font-bold tabular-nums ${INK}`}>{formatHours(day.totalHours)}</span>
       </button>
 
-      {/* ── User rows ── */}
-      {open && (
-        <div className="divide-y divide-[#f0f4f2]">
-          {day.users.map(user => {
-            const colour = AVATAR_COLOURS[colourMap.get(user.userId) ?? 0]
-            return (
-              <div key={user.userId} className="px-5 py-4 bg-white">
-
-                {/* User name row */}
-                <div className="flex items-center gap-3 mb-3">
-                  <div
-                    className="w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-black flex-shrink-0"
-                    style={{ backgroundColor: colour.bg, color: colour.text }}
-                  >
-                    {getInitials(user.name)}
-                  </div>
-                  <span className="text-sm font-bold text-[#012619] flex-1">{user.name}</span>
-                  <span className="text-xs font-bold text-[#025940] bg-[#025940]/10 px-2.5 py-1 rounded-lg border border-[#025940]/20">
-                    {formatHours(user.totalHours)}
-                  </span>
-                </div>
-
-                {/* Vehicle rows */}
-                <div className="space-y-2 pl-11">
-                  {user.vehicles.map((v, i) => (
-                    <div key={i} className="flex items-center gap-3">
-                      {/* Reg badge — dark, mono */}
-                      <span className="text-[11px] font-black px-2.5 py-1 rounded-md bg-[#012619] text-white tracking-widest flex-shrink-0 font-mono">
-                        {v.registration}
-                      </span>
-
-                      {/* Hours */}
-                      <span className="text-xs font-semibold text-[#025940] flex-shrink-0">
-                        {formatHours(v.hours)}
-                      </span>
-
-                      {/* Notes — muted, truncated */}
-                      {v.notes && (
-                        <span className="text-xs text-[#72A68E] truncate">{v.notes}</span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      )}
-    </div>
+      {open && day.users.map(user => {
+        const colour = AVATAR_COLOURS[colourMap.get(user.userId) ?? 0]
+        return (
+          <div key={user.userId} className={`border-t px-4 py-3.5 ${LINE}`}>
+            <div className="flex items-center gap-3">
+              <span
+                aria-hidden
+                className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-xs font-semibold"
+                style={{ backgroundColor: colour.bg, color: colour.text }}
+              >
+                {initials(user.name)}
+              </span>
+              <span className={`min-w-0 flex-1 truncate text-[15px] font-medium ${INK}`}>{user.name}</span>
+              <span className={`text-[15px] font-semibold tabular-nums ${INK}`}>{formatHours(user.totalHours)}</span>
+            </div>
+            <ul className="mt-2.5 space-y-2 pl-11">
+              {user.vehicles.map((v, i) => (
+                <li key={i} className="flex items-center gap-3 text-sm">
+                  <span className="w-24 flex-shrink-0"><Plate reg={v.registration} size="sm" /></span>
+                  <span className={`w-16 flex-shrink-0 tabular-nums ${INK}`}>{formatHours(v.hours)}</span>
+                  {v.notes && <span className={`min-w-0 truncate ${MUTED}`} title={v.notes}>{v.notes}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )
+      })}
+    </section>
   )
 }
 
@@ -310,53 +258,41 @@ export function StaffActivityModal({ organizationId, onClose }: StaffActivityMod
   const grandTotal = days.reduce((sum, d) => sum + d.totalHours, 0)
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-6">
-      {/* Backdrop */}
-      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
-
-      {/* Panel — wide, white body */}
-      // REPLACE WITH:
-<div className="relative w-full sm:max-w-4xl bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden">
-
-        {/* ── Dark brand header ── */}
-        <div className="flex items-center gap-3 px-6 py-4 bg-[#012619] flex-shrink-0">
-          <div className="w-9 h-9 rounded-xl bg-[#025940] flex items-center justify-center flex-shrink-0">
-            <Users className="w-5 h-5 text-[#b3f243]" />
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-6" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="staff-activity-title"
+        onClick={e => e.stopPropagation()}
+        className="flex max-h-[90vh] w-full flex-col overflow-hidden rounded-t-2xl bg-[#f6f8f7] dark:bg-gray-900 sm:max-w-2xl sm:rounded-xl"
+      >
+        <header className="flex flex-shrink-0 items-center gap-4 bg-[#012619] px-5 py-4">
+          <div className="min-w-0 flex-1">
+            <h2 id="staff-activity-title" className="text-lg font-semibold text-white">{t('bodyshop.staff.title')}</h2>
+            <p className="text-sm text-[#a9c4b8]">{t('bodyshop.staff.subtitle')}</p>
           </div>
-          <div className="flex-1 min-w-0">
-            <h2 className="text-base font-bold text-white">{t('bodyshop.staff.title')}</h2>
-            <p className="text-xs text-[#72A68E]">{t('bodyshop.staff.subtitle')}</p>
-          </div>
-
-          {/* Grand total pill */}
           {!loading && grandTotal > 0 && (
-            <div className="flex items-center gap-2 bg-[#025940]/60 px-3 py-1.5 rounded-lg flex-shrink-0">
-              <Clock className="w-3.5 h-3.5 text-[#72A68E]" />
-              <span className="text-sm font-bold text-[#b3f243]">{formatHours(grandTotal)}</span>
-              <span className="text-[11px] text-[#72A68E]">{t('bodyshop.staff.total')}</span>
-            </div>
+            <p className="flex-shrink-0 text-sm text-[#a9c4b8]">
+              <span className="text-2xl font-semibold tabular-nums text-white">{formatHours(grandTotal)}</span> {t('bodyshop.staff.total')}
+            </p>
           )}
-
           <button
             onClick={onClose}
-            className="p-1.5 text-[#72A68E] hover:text-white transition-colors ml-2 flex-shrink-0"
+            aria-label={t('bodyshop.common.close')}
+            className="-mr-2 inline-flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg text-[#a9c4b8] transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
           >
-            <X className="w-5 h-5" />
+            <X className="h-5 w-5" />
           </button>
-        </div>
+        </header>
 
-        {/* ── Scrollable light body ── */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-3 bg-[#f6f8f7]">
+        <div className="flex-1 space-y-2.5 overflow-y-auto p-4">
           {loading ? (
-            <div className="flex flex-col items-center justify-center py-16 gap-3">
-              <Loader2 className="w-7 h-7 text-[#025940] animate-spin" />
-              <p className="text-sm text-[#72A68E]">{t('bodyshop.staff.loading')}</p>
+            <div className="flex flex-col items-center justify-center gap-3 py-16">
+              <Loader2 className="h-6 w-6 animate-spin text-[#025940] dark:text-[#72A68E]" />
+              <p className={`text-sm ${MUTED}`}>{t('bodyshop.staff.loading')}</p>
             </div>
           ) : days.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 gap-2">
-              <Clock className="w-9 h-9 text-[#72A68E]/40" />
-              <p className="text-sm text-[#72A68E]">{t('bodyshop.staff.empty')}</p>
-            </div>
+            <p className={`py-16 text-center text-[15px] ${MUTED}`}>{t('bodyshop.staff.empty')}</p>
           ) : (
             days.map((day, i) => (
               <DayCard

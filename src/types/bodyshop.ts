@@ -96,11 +96,12 @@ export interface BodyshopJob {
 }
 
 export const STAGE_CONFIG: Record<BodyshopStage, { label: string; color: string; bgColor: string }> = {
-  queued: { label: 'Queued', color: '#6b7280', bgColor: '#f3f4f6' },
-  prep: { label: 'Prep', color: '#f59e0b', bgColor: '#fef3c7' },
-  paint: { label: 'Paint', color: '#3b82f6', bgColor: '#dbeafe' },
-  polish: { label: 'Polish', color: '#8b5cf6', bgColor: '#ede9fe' },
-  finishing: { label: 'Finishing', color: '#10b981', bgColor: '#d1fae5' },
+  // Paint-chip colours: each carries white text, and its tint carries the colour.
+  queued: { label: 'Queued', color: '#66736d', bgColor: '#eef1ef' },
+  prep: { label: 'Prep', color: '#a9620a', bgColor: '#f8ecd9' },
+  paint: { label: 'Paint', color: '#2b5da8', bgColor: '#e0e9f6' },
+  polish: { label: 'Polish', color: '#75479a', bgColor: '#eee6f5' },
+  finishing: { label: 'Finishing', color: '#1c7350', bgColor: '#dcefe6' },
 }
 
 // Stage styling that never throws: a job can carry a stage this build does not

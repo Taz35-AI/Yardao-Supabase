@@ -2417,9 +2417,9 @@ export const pl: DeepPartial<Dictionary> = {
   },
   bodyshop: {
     stage: { queued: 'W kolejce', prep: 'Przygotowanie', paint: 'Lakierowanie', polish: 'Polerowanie', finishing: 'Wykończenie' },
-    common: { cancel: 'Anuluj', delete: 'Usuń', save: 'Zapisz', saving: 'Zapisywanie…', edit: 'Edytuj', add: 'Dodaj', optional: '(opcjonalne)' },
+    common: { close: 'Zamknij', cancel: 'Anuluj', delete: 'Usuń', save: 'Zapisz', saving: 'Zapisywanie…', edit: 'Edytuj', add: 'Dodaj', optional: '(opcjonalne)' },
     page: {
-      title: 'LAKIERNIA',
+      title: 'Lakiernia',
       deleteJobTitle: 'Usunąć zlecenie?',
       deleteJobBody: 'Spowoduje to trwałe usunięcie tego zlecenia oraz wszystkich zarejestrowanych godzin. Tej operacji nie można cofnąć.',
       completedSummary: 'Ukończono {date} · łącznie {hours}',

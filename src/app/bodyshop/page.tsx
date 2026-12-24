@@ -11,14 +11,13 @@
 import { useState, useRef, useEffect } from 'react'
 import {
   Plus,
-  Wrench,
   X,
   Car,
-  AlertTriangle,
   ChevronDown,
-  ChevronUp,
+  ChevronLeft,
   ChevronRight,
   CheckCircle2,
+  StickyNote,
   Trash2,
   Users,
 } from 'lucide-react'
@@ -32,21 +31,16 @@ import { vehicleService, userProfileService } from '@/lib/firestore'
 import { useAuth } from '@/contexts/AuthContext'
 import { useT, useLang } from '@/lib/i18n'
 import type { BodyshopJob, BodyshopStage, DamageItem } from '@/types/bodyshop'
-import { STAGE_CONFIG, BODYSHOP_STAGES } from '@/types/bodyshop'
+import { BODYSHOP_STAGES } from '@/types/bodyshop'
 import type { Vehicle } from '@/types'
 import { StaffActivityModal } from '@/components/bodyshop/StaffActivityModal'
 import { StageMoveDialog, type StageMoveResult } from '@/components/bodyshop/StageMoveDialog'
+import {
+  Avatar, BTN_PRIMARY, BTN_QUIET, FOCUS, ICON_BTN, ICON_BTN_DANGER, INK, INPUT, LABEL, LINE, MUTED,
+  Plate, STAGE_TINT, StageBar, StageChip, formatHours, stageVar, vehicleName,
+} from '@/components/bodyshop/ui'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function formatHours(h: number) {
-  if (!h) return '0h'
-  const hrs = Math.floor(h)
-  const mins = Math.round((h - hrs) * 60)
-  if (hrs === 0) return `${mins}m`
-  if (mins === 0) return `${hrs}h`
-  return `${hrs}h ${mins}m`
-}
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString('en-GB', {
@@ -668,31 +662,22 @@ function DeleteConfirmModal({
 }) {
   const t = useT()
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onCancel} />
-      <div className="relative bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl animate-in fade-in zoom-in-95 duration-200">
-        <div className="flex items-center gap-3 mb-4">
-          <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center">
-            <AlertTriangle className="w-5 h-5 text-red-600" />
-          </div>
-          <div>
-            <h3 className="font-bold text-[#012619]">{t('bodyshop.page.deleteJobTitle')}</h3>
-            <p className="text-sm text-[#72A68E]">{job.vehicleRegistration}</p>
-          </div>
-        </div>
-        <p className="text-sm text-[#72A68E] mb-6">
-          {t('bodyshop.page.deleteJobBody')}
-        </p>
-        <div className="flex gap-3">
-          <button
-            onClick={onCancel}
-            className="flex-1 px-4 py-2.5 border border-[#025940]/20 rounded-xl text-sm font-semibold text-[#012619] hover:bg-[#f0f4f2] active:bg-[#e5ebe8] transition-colors"
-          >
-            {t('bodyshop.common.cancel')}
-          </button>
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50" onClick={onCancel}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delete-job-title"
+        onClick={e => e.stopPropagation()}
+        className={`w-full max-w-sm rounded-xl border bg-white p-5 shadow-[0_16px_40px_-8px_rgba(1,38,25,0.35)] dark:bg-gray-800 ${LINE}`}
+      >
+        <h3 id="delete-job-title" className={`text-base font-semibold ${INK}`}>{t('bodyshop.page.deleteJobTitle')}</h3>
+        <div className="mt-3"><Plate reg={job.vehicleRegistration} /></div>
+        <p className={`mt-3 text-sm ${MUTED}`}>{t('bodyshop.page.deleteJobBody')}</p>
+        <div className="mt-5 flex gap-2.5">
+          <button onClick={onCancel} className={`flex-1 ${BTN_QUIET}`}>{t('bodyshop.common.cancel')}</button>
           <button
             onClick={onConfirm}
-            className="flex-1 px-4 py-2.5 bg-red-600 rounded-xl text-sm font-bold text-white hover:bg-red-700 active:bg-red-800 transition-colors"
+            className={`h-10 flex-1 rounded-xl bg-red-600 text-sm font-semibold text-white transition-colors hover:bg-red-700 ${FOCUS}`}
           >
             {t('bodyshop.common.delete')}
           </button>
@@ -715,31 +700,16 @@ function CompletedJobCard({
 }) {
   const t = useT()
   return (
-    <div className="bg-white rounded-xl border border-[#025940]/20 shadow-sm p-4 flex items-center gap-4">
-      <button onClick={onClick} className="flex-1 text-left active:opacity-70 transition-opacity">
-        <div className="flex items-center gap-2 mb-1">
-          <span className="text-sm font-black text-[#012619] tracking-wider">
-            {job.vehicleRegistration}
-          </span>
-          <CheckCircle2 className="w-4 h-4 text-[#72A68E]" />
-        </div>
-        {(job.vehicleMake || job.vehicleModel) && (
-          <p className="text-xs text-[#72A68E]">
-            {[job.vehicleMake, job.vehicleModel].filter(Boolean).join(' ')}
-          </p>
-        )}
-        <p className="text-xs text-[#72A68E]/60 mt-1">
+    <div className="flex items-center gap-1 pr-2 hover:bg-[#f3f7f5] dark:hover:bg-gray-700/50">
+      <button onClick={onClick} className={`flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-left ${FOCUS}`}>
+        <span className="w-28 flex-shrink-0"><Plate reg={job.vehicleRegistration} /></span>
+        <span className={`min-w-0 flex-1 truncate text-sm ${INK}`}>{vehicleName(job)}</span>
+        <span className={`w-full text-[13px] sm:w-auto ${MUTED}`}>
           {t('bodyshop.page.completedSummary', { date: job.completedAt ? formatDate(job.completedAt) : '—', hours: formatHours(job.totalHours) })}
-        </p>
+        </span>
       </button>
-      <button
-        onClick={(e) => {
-          e.stopPropagation()
-          onDelete()
-        }}
-        className="p-2 text-[#72A68E] hover:text-red-500 hover:bg-red-50 active:bg-red-100 rounded-lg transition-colors"
-      >
-        <Trash2 className="w-4 h-4" />
+      <button onClick={onDelete} aria-label={t('bodyshop.common.delete')} className={ICON_BTN_DANGER}>
+        <Trash2 className="h-4 w-4" />
       </button>
     </div>
   )
@@ -894,16 +864,22 @@ function NewJobForm({
   }
 
   return (
-    <div className="rounded-xl border-2 border-dashed border-[#025940]/30 bg-[#f0f4f2] p-4 space-y-4">
-      <p className="text-sm font-semibold text-[#012619]">{t('bodyshop.page.newJob')}</p>
+    <div className={`rounded-2xl border bg-white dark:bg-gray-800 ${LINE}`}>
+      <div className="flex items-center justify-between py-3 pl-5 pr-3">
+        <h2 className={`text-base font-semibold ${INK}`}>{t('bodyshop.page.newJob')}</h2>
+        <button onClick={onCancel} aria-label={t('bodyshop.common.cancel')} className={ICON_BTN}>
+          <X className="h-[18px] w-[18px]" />
+        </button>
+      </div>
 
-      {/* ── Registration search ─────────────────────────────────────────────── */}
-      <div className="relative" ref={dropdownRef}>
-        <div className="flex gap-2">
-          <div className="flex-1 relative">
+      <div className={`grid gap-5 border-t px-5 py-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-8 ${LINE}`}>
+        <div className="space-y-5">
+          {/* ── Registration search: a plate you type into ── */}
+          <div className="relative" ref={dropdownRef}>
             <input
               ref={inputRef}
               autoFocus
+              aria-label={t('bodyshop.page.searchReg')}
               placeholder={t('bodyshop.page.searchReg')}
               value={reg}
               onChange={e => handleRegChange(e.target.value)}
@@ -914,177 +890,145 @@ function NewJobForm({
               onFocus={() => {
                 if (searchResults.length > 0 && reg.length >= 2) setShowDropdown(true)
               }}
-              className="w-full bg-white border border-[#025940]/30 rounded-lg px-3 py-2.5 text-sm text-[#012619] font-mono tracking-wider focus:outline-none focus:border-[#025940] focus:ring-2 focus:ring-[#025940]/20 placeholder:text-[#72A68E] placeholder:font-sans placeholder:tracking-normal"
+              className={`h-12 w-full rounded-lg border-2 border-[#012619] px-3 font-mono text-xl font-bold tracking-[0.06em] placeholder:font-sans placeholder:text-base placeholder:font-normal placeholder:tracking-normal focus:outline-none focus:ring-4 focus:ring-[#025940]/20 dark:border-[#72A68E] dark:focus:ring-[#72A68E]/25 ${
+                reg
+                  ? 'bg-[#f6d33c] text-[#1a1a1a]'
+                  : 'bg-white text-[#012619] placeholder:text-[#5b6f65] dark:bg-gray-900 dark:text-white dark:placeholder:text-gray-400'
+              }`}
             />
             {searching && (
               <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                <div className="w-4 h-4 border-2 border-[#025940]/30 border-t-[#025940] rounded-full animate-spin" />
+                <div className="h-4 w-4 animate-spin rounded-full border-2 border-[#012619]/30 border-t-[#012619]" />
               </div>
             )}
-          </div>
-          <button
-            onClick={handleSubmit}
-            disabled={!reg.trim() || loading}
-            className="px-4 py-2.5 bg-[#b3f243] text-[#012619] text-sm font-bold rounded-lg disabled:opacity-40 hover:bg-[#c5f564] active:bg-[#a8e03d] active:scale-95 transition-all"
-          >
-            {loading ? '…' : t('bodyshop.common.add')}
-          </button>
-          <button
-            onClick={onCancel}
-            className="p-2 text-[#72A68E] hover:text-[#012619] transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
 
-        {/* FIX: onMouseDown with preventDefault so selection fires before blur closes dropdown */}
-        {showDropdown && searchResults.length > 0 && (
-          <div className="absolute z-20 left-0 right-12 mt-1 bg-white border border-[#025940]/20 rounded-xl shadow-lg overflow-hidden">
-            {searchResults.map((vehicle) => (
-              <button
-                key={vehicle.id}
-                onMouseDown={(e) => handleSelectVehicle(vehicle, e)}
-                className="w-full px-3 py-2.5 text-left hover:bg-[#f0f4f2] active:bg-[#e5ebe8] transition-colors flex items-center gap-3 border-b border-[#025940]/10 last:border-b-0"
-              >
-                <div className="w-8 h-8 rounded-lg bg-[#025940]/10 flex items-center justify-center flex-shrink-0">
-                  <Car className="w-4 h-4 text-[#025940]" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-bold text-[#012619] font-mono tracking-wider">
-                    {vehicle.registration}
-                  </p>
-                  {(vehicle.make || vehicle.model) && (
-                    <p className="text-xs text-[#72A68E] truncate">
-                      {[vehicle.make, vehicle.model].filter(Boolean).join(' ')}
-                    </p>
-                  )}
-                </div>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {selectedVehicle && (
-        <div className="flex items-center gap-2 px-3 py-2 bg-[#025940]/10 rounded-lg">
-          <Car className="w-4 h-4 text-[#025940]" />
-          <span className="text-xs text-[#025940]">
-            {t('bodyshop.page.fleetVehicle')} <span className="font-semibold">{selectedVehicle.make} {selectedVehicle.model}</span>
-          </span>
-        </div>
-      )}
-
-      {/* ── Damage intake ───────────────────────────────────────────────────── */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <p className="text-xs font-bold text-[#025940] uppercase tracking-wider">
-            {t('bodyshop.page.damageDescription')}
-          </p>
-          {damages.length > 0 && (
-            <span className="text-[10px] font-bold text-[#72A68E]">
-              {t(damages.length === 1 ? 'bodyshop.page.itemCountOne' : 'bodyshop.page.itemCountMany', { count: damages.length })}
-            </span>
-          )}
-        </div>
-
-        {/* Added damage lines */}
-        {damages.length > 0 && (
-          <div className="space-y-1.5">
-            {damages.map((d, i) => (
-              <div
-                key={d.id}
-                className="flex items-center gap-2 bg-white border border-[#025940]/20 rounded-xl px-3 py-2.5"
-              >
-                <span className="w-5 h-5 rounded-full bg-[#025940] text-white text-[10px] font-bold flex items-center justify-center flex-shrink-0">
-                  {i + 1}
-                </span>
-                <span className="flex-1 text-sm text-[#012619] leading-tight">{d.description}</span>
-                <button
-                  type="button"
-                  onClick={() => removeDamage(d.id)}
-                  className="text-[#72A68E] hover:text-red-500 transition-colors flex-shrink-0 p-0.5"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Damage input row — type free text or pick from searchable dropdown */}
-        <div className="relative flex gap-2">
-          <div className="flex-1 relative">
-            <input
-              ref={damageInputRef}
-              type="text"
-              value={damageInput}
-              onChange={e => {
-                setDamageInput(e.target.value)
-                setShowDamageDropdown(true)
-              }}
-              onFocus={() => setShowDamageDropdown(true)}
-              onBlur={() => setTimeout(() => setShowDamageDropdown(false), 150)}
-              onKeyDown={e => {
-                if (e.key === 'Enter') { e.preventDefault(); addDamage(damageInput) }
-                if (e.key === 'Escape') setShowDamageDropdown(false)
-              }}
-              placeholder={t('bodyshop.page.damagePlaceholder')}
-              className="w-full rounded-xl border border-[#025940]/30 bg-white px-3 py-2.5 text-sm text-[#012619] placeholder-[#72A68E] focus:outline-none focus:ring-2 focus:ring-[#025940]/30"
-            />
-
-            {/* Searchable damage dropdown */}
-            {showDamageDropdown && filteredDamageOptions.length > 0 && (
-              <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-[#025940]/20 rounded-xl shadow-lg overflow-hidden max-h-52 overflow-y-auto">
-                {filteredDamageOptions.map(opt => (
+            {/* onMouseDown with preventDefault so selection fires before blur closes dropdown */}
+            {showDropdown && searchResults.length > 0 && (
+              <div className={`absolute inset-x-0 z-20 mt-1.5 overflow-hidden rounded-xl border bg-white shadow-[0_12px_28px_-8px_rgba(1,38,25,0.3)] dark:bg-gray-800 ${LINE}`}>
+                {searchResults.map((vehicle) => (
                   <button
-                    key={opt}
-                    type="button"
-                    onMouseDown={() => addDamage(opt)}
-                    className="w-full text-left px-3 py-2.5 text-sm text-[#012619] hover:bg-[#f0f4f2] active:bg-[#e0e8e4] transition-colors border-b border-[#025940]/5 last:border-0"
+                    key={vehicle.id}
+                    onMouseDown={(e) => handleSelectVehicle(vehicle, e)}
+                    className={`flex w-full items-center gap-3 border-b px-3 py-2.5 text-left last:border-b-0 hover:bg-[#f3f7f5] dark:hover:bg-gray-700 ${LINE}`}
                   >
-                    {opt}
+                    <Plate reg={vehicle.registration} />
+                    <span className={`min-w-0 truncate text-sm ${MUTED}`}>{vehicleName({ vehicleMake: vehicle.make, vehicleModel: vehicle.model })}</span>
                   </button>
                 ))}
               </div>
             )}
+            {selectedVehicle && (
+              <p className={`mt-2 flex items-center gap-2 text-sm ${MUTED}`}>
+                <Car className="h-4 w-4 flex-shrink-0" aria-hidden />
+                <span>{t('bodyshop.page.fleetVehicle')} <span className={`font-semibold ${INK}`}>{selectedVehicle.make} {selectedVehicle.model}</span></span>
+              </p>
+            )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => addDamage(damageInput)}
-            disabled={!damageInput.trim()}
-            className="px-3 py-2.5 bg-[#025940] text-white rounded-xl disabled:opacity-40 hover:bg-[#012619] active:scale-95 transition-all flex-shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-          </button>
+          {/* Mechanic: only when the org has at least one. Empty = unassigned. */}
+          {mechanics.length > 0 && (
+            <div>
+              <label htmlFor="new-job-mechanic" className={LABEL}>
+                {t('bodyshop.page.assignMechanic')} <span className="font-normal">{t('bodyshop.common.optional')}</span>
+              </label>
+              <select
+                id="new-job-mechanic"
+                value={assignedMechanicId}
+                onChange={e => setAssignedMechanicId(e.target.value)}
+                className={`h-11 w-full ${INPUT}`}
+              >
+                <option value="">{t('bodyshop.page.unassigned')}</option>
+                {mechanics.map(m => (
+                  <option key={m.uid} value={m.uid}>
+                    {m.displayName || m.email}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
-        <p className="text-[10px] text-[#72A68E]">
-          {t('bodyshop.page.damageHint')}
-        </p>
+        {/* ── Damage intake ── */}
+        <div>
+          <div className="flex items-baseline justify-between">
+            <label htmlFor="new-job-damage" className={LABEL}>{t('bodyshop.page.damageDescription')}</label>
+            {damages.length > 0 && (
+              <span className={`text-[13px] ${MUTED}`}>
+                {t(damages.length === 1 ? 'bodyshop.page.itemCountOne' : 'bodyshop.page.itemCountMany', { count: damages.length })}
+              </span>
+            )}
+          </div>
+
+          {/* Type free text or pick from the searchable list */}
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <input
+                id="new-job-damage"
+                ref={damageInputRef}
+                type="text"
+                value={damageInput}
+                onChange={e => {
+                  setDamageInput(e.target.value)
+                  setShowDamageDropdown(true)
+                }}
+                onFocus={() => setShowDamageDropdown(true)}
+                onBlur={() => setTimeout(() => setShowDamageDropdown(false), 150)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter') { e.preventDefault(); addDamage(damageInput) }
+                  if (e.key === 'Escape') setShowDamageDropdown(false)
+                }}
+                placeholder={t('bodyshop.page.damagePlaceholder')}
+                className={`h-11 w-full ${INPUT}`}
+              />
+              {showDamageDropdown && filteredDamageOptions.length > 0 && (
+                <div className={`absolute inset-x-0 top-full z-30 mt-1.5 max-h-56 overflow-y-auto rounded-xl border bg-white shadow-[0_12px_28px_-8px_rgba(1,38,25,0.3)] dark:bg-gray-800 ${LINE}`}>
+                  {filteredDamageOptions.map(opt => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onMouseDown={() => addDamage(opt)}
+                      className={`w-full border-b px-3 py-2.5 text-left text-sm last:border-0 hover:bg-[#f3f7f5] dark:hover:bg-gray-700 ${INK} ${LINE}`}
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => addDamage(damageInput)}
+              disabled={!damageInput.trim()}
+              aria-label={t('bodyshop.common.add')}
+              className={`inline-flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-lg border border-[#c8d5ce] text-[#025940] transition-colors hover:bg-[#f3f7f5] disabled:opacity-40 dark:border-gray-600 dark:text-[#72A68E] dark:hover:bg-gray-700 ${FOCUS}`}
+            >
+              <Plus className="h-5 w-5" />
+            </button>
+          </div>
+
+          {damages.length > 0 ? (
+            <ul className={`mt-3 divide-y rounded-lg border divide-[#e8eeeb] dark:divide-gray-700 ${LINE}`}>
+              {damages.map(d => (
+                <li key={d.id} className="flex items-center gap-2 py-1 pl-3 pr-1">
+                  <span className={`flex-1 text-[15px] leading-tight ${INK}`}>{d.description}</span>
+                  <button type="button" onClick={() => removeDamage(d.id)} aria-label={t('bodyshop.common.delete')} className={ICON_BTN_DANGER}>
+                    <X className="h-4 w-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className={`mt-2 text-[13px] ${MUTED}`}>{t('bodyshop.page.damageHint')}</p>
+          )}
+        </div>
       </div>
 
-      {/* 👤 Mechanic assignment — only renders if the org has at least one
-          mechanic. Optional: empty value = unassigned. */}
-      {mechanics.length > 0 && (
-        <div className="space-y-2">
-          <p className="text-xs font-semibold text-[#025940]">
-            {t('bodyshop.page.assignMechanic')} <span className="font-normal text-[#72A68E]">{t('bodyshop.common.optional')}</span>
-          </p>
-          <select
-            value={assignedMechanicId}
-            onChange={e => setAssignedMechanicId(e.target.value)}
-            className="w-full rounded-xl border border-[#025940]/30 bg-white px-3 py-2.5 text-sm text-[#012619] focus:outline-none focus:ring-2 focus:ring-[#025940]/30"
-          >
-            <option value="">{t('bodyshop.page.unassigned')}</option>
-            {mechanics.map(m => (
-              <option key={m.uid} value={m.uid}>
-                {m.displayName || m.email}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
+      <div className={`flex justify-end gap-2.5 border-t px-5 py-3.5 ${LINE}`}>
+        <button onClick={onCancel} className={`flex-1 sm:flex-none ${BTN_QUIET}`}>{t('bodyshop.common.cancel')}</button>
+        <button onClick={handleSubmit} disabled={!reg.trim() || loading} className={`flex-1 disabled:opacity-40 sm:min-w-32 sm:flex-none ${BTN_PRIMARY}`}>
+          {loading ? '…' : t('bodyshop.common.add')}
+        </button>
+      </div>
     </div>
   )
 }
@@ -1108,33 +1052,49 @@ function MobileStageTabs({
   ]
 
   return (
-    <div
-      className="sticky top-0 z-10 bg-white border-b border-[#025940]/10 flex overflow-x-auto"
-      style={{ WebkitOverflowScrolling: 'touch' }}
-    >
-      {tabs.map(tab => (
-        <button
-          key={tab.key}
-          onClick={() => onTabChange(tab.key)}
-          className={`flex-1 flex-shrink-0 px-2.5 py-2.5 text-[11px] font-bold uppercase tracking-wide border-b-[2.5px] transition-all whitespace-nowrap flex items-center justify-center gap-1 ${
-            activeTab === tab.key
-              ? 'text-[#012619] border-[#b3f243]'
-              : 'text-[#72A68E]/60 border-transparent'
-          }`}
-        >
-          {tab.key === 'all' ? t('bodyshop.page.tabAll') : stageLabel(tab.key)}
-          <span
-            className={`text-[9px] font-mono min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center ${
-              activeTab === tab.key
-                ? 'bg-[#b3f243] text-[#012619]'
-                : 'bg-[#025940]/8 text-[#025940]'
-            }`}
+    <div className={`sticky top-0 z-10 flex gap-1.5 overflow-x-auto border-b bg-[#f6f8f7] px-3.5 py-2.5 dark:bg-gray-900 ${LINE}`}>
+      {tabs.map(({ key }) => {
+        const active = activeTab === key
+        const colours = !active
+          ? 'bg-white text-[#4a5e54] dark:bg-gray-800 dark:text-gray-300'
+          : key === 'all' ? 'bg-[#012619] text-white dark:bg-[#72A68E] dark:text-[#012619]' : 'bg-[var(--stage)] text-white'
+        return (
+          <button
+            key={key}
+            onClick={() => onTabChange(key)}
+            aria-pressed={active}
+            style={key === 'all' ? undefined : stageVar(key)}
+            className={`flex h-10 flex-shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition-colors ${colours} ${FOCUS}`}
           >
-            {jobCounts[tab.key] || 0}
-          </span>
-        </button>
-      ))}
+            {key === 'all' ? t('bodyshop.page.tabAll') : stageLabel(key)}
+            <span className="font-bold tabular-nums">{jobCounts[key] || 0}</span>
+          </button>
+        )
+      })}
     </div>
+  )
+}
+
+// ─── Phone cards ──────────────────────────────────────────────────────────────
+
+const PHONE_CARD = 'overflow-hidden rounded-xl border border-[#d5dfda] bg-white dark:border-gray-700 dark:bg-gray-800'
+
+/** What needs doing and the latest note, shared by both phone cards. */
+function CardDetails({ job }: { job: BodyshopJob }) {
+  const damages = job.damages || []
+  const notes = job.notes || []
+  return (
+    <>
+      {damages.length > 0 && (
+        <p className={`mt-1.5 line-clamp-2 text-sm leading-snug ${INK}`}>{damages.map(d => d.description).join(', ')}</p>
+      )}
+      {notes.length > 0 && (
+        <p className="mt-2 flex items-start gap-1.5 rounded-md bg-[#fbf3d3] px-2 py-1.5 text-[13px] leading-snug text-[#4d400f] dark:bg-[#3a3214] dark:text-[#f1e3ab]">
+          <StickyNote className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" aria-hidden />
+          <span className="line-clamp-2 break-words">{notes[notes.length - 1].text}</span>
+        </p>
+      )}
+    </>
   )
 }
 
@@ -1143,59 +1103,34 @@ function MobileStageTabs({
 function MobilePipelineCard({
   job,
   position,
-  totalQueued,
   onJobClick,
   onMoveToPrep,
-  onDelete,
 }: {
   job: BodyshopJob
   position: number
-  totalQueued: number
   onJobClick: () => void
   onMoveToPrep: () => void
-  onDelete: () => void
 }) {
   const t = useT()
-  const stageLabel = (s: string) => t(`bodyshop.stage.${s}`)
   return (
-    <button
-      onClick={onJobClick}
-      className="w-full bg-white rounded-xl border border-[#025940]/10 shadow-sm overflow-hidden active:bg-[#f8faf9] transition-colors"
-    >
-      <div className="flex items-center gap-3 px-3 py-3">
-        <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center text-xs font-bold text-gray-500">
-          #{position}
-        </div>
-        <div className="flex-1 min-w-0 text-left">
-          <span className="text-sm font-black font-mono tracking-wider text-[#012619] truncate block">
-            {job.vehicleRegistration}
-          </span>
-          {(job.vehicleMake || job.vehicleModel) && (
-            <p className="text-xs text-[#72A68E] truncate mt-0.5">
-              {[job.vehicleMake, job.vehicleModel].filter(Boolean).join(' ')}
-            </p>
-          )}
-          {job.damages && job.damages.length > 0 && (
-            <p className="text-[10px] text-amber-600 font-semibold mt-0.5 truncate">
-              🔧 {t(job.damages.length === 1 ? 'bodyshop.page.damageCountOne' : 'bodyshop.page.damageCountMany', { count: job.damages.length })}
-              <span className="font-normal"> · {job.damages.map(d => d.description).join(', ')}</span>
-            </p>
-          )}
-          {job.notes && job.notes.length > 0 && (
-            <p className="text-[10px] text-[#025940] mt-0.5 truncate">
-              📝 {job.notes[job.notes.length - 1].text}
-            </p>
-          )}
-        </div>
-        <div
-          onClick={(e) => { e.stopPropagation(); onMoveToPrep() }}
-          className="flex-shrink-0 flex items-center gap-1 pl-2.5 pr-2 py-1.5 rounded-lg text-[11px] font-bold bg-amber-500/10 text-amber-600 active:bg-amber-500/20 transition-colors"
-        >
-          {stageLabel('prep')}
-          <ChevronRight className="w-3.5 h-3.5" />
-        </div>
-      </div>
-    </button>
+    <div className={`flex ${PHONE_CARD}`}>
+      <button onClick={onJobClick} className={`flex min-w-0 flex-1 gap-3 p-3.5 text-left ${FOCUS}`}>
+        <span className={`w-5 flex-shrink-0 text-center text-base font-bold leading-7 tabular-nums ${INK}`}>{position}</span>
+        <span className="block min-w-0 flex-1">
+          <Plate reg={job.vehicleRegistration} />
+          <span className={`mt-1 block truncate text-sm ${MUTED}`}>{vehicleName(job)}</span>
+          <CardDetails job={job} />
+        </span>
+      </button>
+      <button
+        onClick={onMoveToPrep}
+        style={stageVar('prep')}
+        className={`flex flex-shrink-0 items-center gap-1 px-3.5 text-sm font-semibold ${STAGE_TINT} ${FOCUS}`}
+      >
+        {t('bodyshop.stage.prep')}
+        <ChevronRight className="h-4 w-4" aria-hidden />
+      </button>
+    </div>
   )
 }
 
@@ -1206,110 +1141,56 @@ function MobileJobCard({
   onJobClick,
   onMoveToStage,
   onComplete,
-  onDelete,
 }: {
   job: BodyshopJob
   onJobClick: () => void
   onMoveToStage: (stage: BodyshopStage) => void
   onComplete: () => void
-  onDelete: () => void
 }) {
   const t = useT()
-  const stageLabel = (s: string) => t(`bodyshop.stage.${s}`)
   const prev = getPrevStage(job.stage)
   const next = getNextStage(job.stage)
-  const stageConf = STAGE_CONFIG[job.stage]
-  // The move dialog asks for any missing hours, so the buttons are always live.
-  const canAdvance = true
+  const moveBtn = `flex h-11 flex-1 items-center justify-center gap-1 text-sm font-semibold ${FOCUS}`
 
   return (
-    <div className="w-full bg-white rounded-xl border border-[#025940]/10 shadow-sm overflow-hidden">
-      <button onClick={onJobClick} className="w-full flex items-center gap-3 px-3 py-3 text-left active:bg-[#f8faf9] transition-colors">
-        <div
-          className="flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center"
-          style={{ backgroundColor: stageConf.bgColor }}
-        >
-          <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: stageConf.color }} />
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-black font-mono tracking-wider text-[#012619] truncate">
-              {job.vehicleRegistration}
+    <div className={PHONE_CARD}>
+      <button onClick={onJobClick} className={`block w-full p-3.5 text-left ${FOCUS}`}>
+        <span className="flex items-center justify-between gap-2">
+          <Plate reg={job.vehicleRegistration} />
+          <StageChip stage={job.stage} />
+        </span>
+        <span className={`mt-1 block truncate text-sm ${MUTED}`}>{vehicleName(job)}</span>
+        <CardDetails job={job} />
+        <span className="mt-3 block"><StageBar job={job} /></span>
+        <span className="mt-2 flex items-center justify-between gap-2">
+          {job.assignedMechanicName ? (
+            <span className={`flex min-w-0 items-center gap-1.5 text-sm ${INK}`}>
+              <Avatar name={job.assignedMechanicName} />
+              <span className="truncate">{job.assignedMechanicName}</span>
             </span>
-            <span
-              className="flex-shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-full"
-              style={{ backgroundColor: stageConf.bgColor, color: stageConf.color }}
-            >
-              {stageLabel(job.stage)}
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5 mt-0.5">
-            {(job.vehicleMake || job.vehicleModel) && (
-              <p className="text-xs text-[#72A68E] truncate">
-                {[job.vehicleMake, job.vehicleModel].filter(Boolean).join(' ')}
-              </p>
-            )}
-            <span className="text-[#72A68E]/40 text-xs">·</span>
-            <span className="flex-shrink-0 text-xs font-mono font-semibold text-[#025940]">
-              {formatHours(job.totalHours)}
-            </span>
-          </div>
-          {job.damages && job.damages.length > 0 && (
-            <p className="text-[10px] text-amber-600 font-semibold mt-0.5 truncate">
-              🔧 {t(job.damages.length === 1 ? 'bodyshop.page.damageCountOne' : 'bodyshop.page.damageCountMany', { count: job.damages.length })}
-              <span className="font-normal"> · {job.damages.map(d => d.description).join(', ')}</span>
-            </p>
-          )}
-          {job.notes && job.notes.length > 0 && (
-            <p className="text-[10px] text-[#025940] mt-0.5 truncate">
-              📝 {job.notes[job.notes.length - 1].text}
-            </p>
-          )}
-        </div>
-        <ChevronRight className="w-4 h-4 text-[#72A68E]/30 flex-shrink-0" />
+          ) : <span />}
+          <span className={`flex-shrink-0 text-sm font-bold tabular-nums ${INK}`}>{formatHours(job.totalHours)}</span>
+        </span>
       </button>
 
-      <div className="px-3 pb-3 space-y-1.5">
-        <div className="flex items-center gap-2">
-          {prev && (
-            <button
-              onClick={(e) => { e.stopPropagation(); onMoveToStage(prev) }}
-              className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-[11px] font-bold transition-all active:scale-[0.97]"
-              style={{
-                backgroundColor: STAGE_CONFIG[prev].bgColor,
-                color: STAGE_CONFIG[prev].color,
-              }}
-            >
-              <ChevronRight className="w-3 h-3 rotate-180" />
-              {stageLabel(prev)}
-            </button>
-          )}
-          {next ? (
-            <button
-              onClick={(e) => { e.stopPropagation(); if (canAdvance) onMoveToStage(next) }}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-[11px] font-bold transition-all ${
-                canAdvance ? 'active:scale-[0.97]' : 'opacity-40 cursor-not-allowed'
-              }`}
-              style={{
-                backgroundColor: STAGE_CONFIG[next].bgColor,
-                color: STAGE_CONFIG[next].color,
-              }}
-            >
-              {stageLabel(next)}
-              <ChevronRight className="w-3 h-3" />
-            </button>
-          ) : (
-            <button
-              onClick={(e) => { e.stopPropagation(); if (canAdvance) onComplete() }}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-[11px] font-bold transition-all ${
-                canAdvance ? 'bg-emerald-50 text-emerald-600 active:scale-[0.97]' : 'bg-gray-50 text-gray-400 cursor-not-allowed'
-              }`}
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              {t('bodyshop.page.complete')}
-            </button>
-          )}
-        </div>
+      <div className={`flex divide-x border-t divide-[#dfe7e3] dark:divide-gray-700 ${LINE}`}>
+        {prev && (
+          <button onClick={() => onMoveToStage(prev)} className={`${moveBtn} ${MUTED}`}>
+            <ChevronLeft className="h-4 w-4" aria-hidden />
+            {t(`bodyshop.stage.${prev}`)}
+          </button>
+        )}
+        {next ? (
+          <button onClick={() => onMoveToStage(next)} style={stageVar(next)} className={`${moveBtn} ${STAGE_TINT}`}>
+            {t(`bodyshop.stage.${next}`)}
+            <ChevronRight className="h-4 w-4" aria-hidden />
+          </button>
+        ) : (
+          <button onClick={onComplete} className={`${moveBtn} bg-[#025940] text-white`}>
+            <CheckCircle2 className="h-4 w-4" aria-hidden />
+            {t('bodyshop.page.complete')}
+          </button>
+        )}
       </div>
     </div>
   )
@@ -1323,14 +1204,12 @@ function MobileJobList({
   onJobClick,
   onMoveToStage,
   onComplete,
-  onJobDelete,
 }: {
   jobs: BodyshopJob[]
   activeTab: 'all' | BodyshopStage
   onJobClick: (job: BodyshopJob) => void
   onMoveToStage: (jobId: string, stage: BodyshopStage) => void
   onComplete: (jobId: string) => void
-  onJobDelete: (job: BodyshopJob) => void
 }) {
   const t = useT()
   const stageLabel = (s: string) => t(`bodyshop.stage.${s}`)
@@ -1340,16 +1219,12 @@ function MobileJobList({
     .filter(j => j.stage === 'queued')
     .sort((a, b) => (a.priority || 999) - (b.priority || 999))
   const activeJobs = filteredJobs.filter(j => j.stage !== 'queued')
-  const totalQueued = jobs.filter(j => j.stage === 'queued').length
 
   if (filteredJobs.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-16 text-[#72A68E]">
-        <Wrench className="w-10 h-10 mb-3 opacity-40" />
-        <p className="text-sm opacity-60">
-          {activeTab === 'all' ? t('bodyshop.page.noActiveJobs') : t('bodyshop.page.noJobsInStage', { stage: stageLabel(activeTab) })}
-        </p>
-      </div>
+      <p className={`px-6 py-16 text-center text-[15px] ${MUTED}`}>
+        {activeTab === 'all' ? t('bodyshop.page.noActiveJobs') : t('bodyshop.page.noJobsInStage', { stage: stageLabel(activeTab) })}
+      </p>
     )
   }
 
@@ -1358,17 +1233,15 @@ function MobileJobList({
       {queuedJobs.length > 0 && (
         <div className="space-y-2">
           {activeTab === 'all' && (
-            <p className="text-[10px] font-bold uppercase tracking-widest text-[#72A68E] px-1 pt-1">{t('bodyshop.page.pipelineWaiting')}</p>
+            <h2 className={`px-1 text-[15px] font-semibold ${INK}`}>{t('bodyshop.page.pipelineWaiting')}</h2>
           )}
           {queuedJobs.map((job, idx) => (
             <MobilePipelineCard
               key={job.id}
               job={job}
               position={idx + 1}
-              totalQueued={totalQueued}
               onJobClick={() => onJobClick(job)}
               onMoveToPrep={() => job.id && onMoveToStage(job.id, 'prep')}
-              onDelete={() => onJobDelete(job)}
             />
           ))}
         </div>
@@ -1377,9 +1250,7 @@ function MobileJobList({
       {activeJobs.length > 0 && (
         <div className="space-y-2">
           {activeTab === 'all' && queuedJobs.length > 0 && (
-            <div className="px-1 pt-3 pb-0.5">
-              <p className="text-[11px] font-bold uppercase tracking-widest text-[#72A68E]">{t('bodyshop.page.inProgress')}</p>
-            </div>
+            <h2 className={`px-1 pt-4 text-[15px] font-semibold ${INK}`}>{t('bodyshop.page.inProgress')}</h2>
           )}
           {activeJobs.map(job => (
             <MobileJobCard
@@ -1388,7 +1259,6 @@ function MobileJobList({
               onJobClick={() => onJobClick(job)}
               onMoveToStage={(stage) => job.id && onMoveToStage(job.id, stage)}
               onComplete={() => job.id && onComplete(job.id)}
-              onDelete={() => onJobDelete(job)}
             />
           ))}
         </div>
@@ -1525,50 +1395,38 @@ export default function BodyshopPage() {
 
   return (
     <ProtectedRoute>
-      <div className="min-h-screen bg-[#f6f8f7] overflow-x-hidden flex flex-col">
+      <div className="min-h-screen bg-[#f6f8f7] dark:bg-gray-950 overflow-x-hidden flex flex-col">
         <Navigation />
 
-        <div className="flex flex-1 bg-white">
-          <div className={`flex-1 flex flex-col transition-all duration-300 ${
+        <div className="flex flex-1">
+          <div className={`flex-1 min-w-0 flex flex-col transition-all duration-300 ${
             selectedJob ? 'lg:pr-[420px]' : ''
           }`}>
 
             {/* Header */}
-            <div className="border-b border-[#e2e8e5] px-4 sm:px-6 py-4 bg-[#f6f8f7]/85 backdrop-blur-xl">
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-[#025940] flex items-center justify-center">
-                    <Wrench className="w-4 h-4 text-[#b3f243]" />
-                  </div>
-                  <div>
-                    <h1 className="text-lg font-black tracking-wide text-[#012619]">{t('bodyshop.page.title')}</h1>
-                    <span className="text-xs text-[#72A68E] font-mono">
-                      {t('bodyshop.page.headerCounts', { active: openJobs.length, complete: completedJobs.length })}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {localOrgId && (
-                    <button
-                      onClick={() => setShowStaffActivity(true)}
-                      className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#025940]/10 border border-[#025940]/20 text-[#025940] hover:bg-[#025940]/20 active:scale-95 text-sm font-semibold transition-all"
-                    >
-                      <Users className="w-4 h-4" />
-                      <span className="hidden sm:inline">{t('bodyshop.page.staffActivity')}</span>
-                    </button>
-                  )}
-                  <button
-                    onClick={() => setShowNewForm(v => !v)}
-                    className="flex items-center gap-1.5 px-3 py-2 bg-[#b3f243] text-[#012619] text-sm font-bold rounded-xl hover:bg-[#c5f564] active:scale-95 transition-all"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span className="hidden sm:inline">{t('bodyshop.page.newJob')}</span>
-                    <span className="sm:hidden">{t('bodyshop.page.newJobShort')}</span>
-                  </button>
-                </div>
+            <header className="flex items-center gap-3 px-4 pb-4 pt-5 sm:px-6">
+              <div className="mr-auto min-w-0">
+                <h1 className={`truncate text-xl font-bold leading-tight sm:text-2xl ${INK}`}>{t('bodyshop.page.title')}</h1>
+                <p className={`text-sm ${MUTED}`}>
+                  {t('bodyshop.page.headerCounts', { active: openJobs.length, complete: completedJobs.length })}
+                </p>
               </div>
-            </div>
+              {localOrgId && (
+                <button
+                  onClick={() => setShowStaffActivity(true)}
+                  aria-label={t('bodyshop.page.staffActivity')}
+                  className={`flex-shrink-0 bg-white dark:bg-gray-800 ${BTN_QUIET}`}
+                >
+                  <Users className="h-4 w-4" aria-hidden />
+                  <span className="hidden sm:inline">{t('bodyshop.page.staffActivity')}</span>
+                </button>
+              )}
+              <button onClick={() => setShowNewForm(v => !v)} aria-expanded={showNewForm} className={`flex-shrink-0 ${BTN_PRIMARY}`}>
+                <Plus className="h-4 w-4" aria-hidden />
+                <span className="hidden sm:inline">{t('bodyshop.page.newJob')}</span>
+                <span className="sm:hidden">{t('bodyshop.page.newJobShort')}</span>
+              </button>
+            </header>
 
             {/* Mobile stage tabs */}
             <div className="lg:hidden">
@@ -1582,7 +1440,7 @@ export default function BodyshopPage() {
             {/* Content */}
             <div className="flex-1 overflow-auto">
               {showNewForm && (
-                <div className="px-4 sm:px-6 pt-4">
+                <div className="px-3.5 pb-1 pt-3.5 sm:px-6 lg:pb-5 lg:pt-0">
                   <NewJobForm
                     onSubmit={handleCreateJob}
                     onCancel={() => setShowNewForm(false)}
@@ -1597,13 +1455,9 @@ export default function BodyshopPage() {
                   <div className="w-7 h-7 border-2 border-[#025940]/30 border-t-[#025940] rounded-full animate-spin" />
                 </div>
               ) : openJobs.length === 0 && !showNewForm ? (
-                <div className="text-center py-12">
-                  <Wrench className="w-10 h-10 text-[#72A68E] mx-auto mb-3" />
-                  <p className="text-[#72A68E] text-sm">{t('bodyshop.page.noActiveJobs')}</p>
-                  <button
-                    onClick={() => setShowNewForm(true)}
-                    className="mt-3 text-xs text-[#025940] font-semibold hover:underline"
-                  >
+                <div className="px-6 py-20 text-center">
+                  <p className={`text-base font-semibold ${INK}`}>{t('bodyshop.page.noActiveJobs')}</p>
+                  <button onClick={() => setShowNewForm(true)} className={`mt-4 ${BTN_QUIET}`}>
                     {t('bodyshop.page.startNewJob')}
                   </button>
                 </div>
@@ -1617,14 +1471,14 @@ export default function BodyshopPage() {
                       onJobClick={setSelectedJob}
                       onMoveToStage={requestMove}
                       onComplete={(jobId) => handleStatusChange(jobId, 'complete')}
-                      onJobDelete={setJobToDelete}
                     />
                   </div>
 
                   {/* Desktop: Original Kanban (PRESERVED) */}
-                  <div className="hidden lg:block px-4 sm:px-6 py-5">
+                  <div className="hidden px-6 pb-5 lg:block">
                     <BodyshopKanban
                       jobs={openJobs}
+                      selectedJobId={selectedJobId}
                       onMoveToStage={requestMove}
                       onReorderQueue={reorderQueue}
                       onJobClick={setSelectedJob}
@@ -1636,16 +1490,17 @@ export default function BodyshopPage() {
 
               {/* Completed Jobs Section (PRESERVED) */}
               {completedJobs.length > 0 && (
-                <div className="border-t border-[#025940]/10 pt-4 px-4 sm:px-6 pb-6">
+                <section className="px-3.5 pb-8 pt-2 sm:px-6">
                   <button
                     onClick={() => setShowCompleted(v => !v)}
-                    className="flex items-center gap-2 text-sm font-semibold text-[#025940] hover:text-[#012619] transition-colors"
+                    aria-expanded={showCompleted}
+                    className={`flex h-11 items-center gap-2 rounded-lg text-[15px] font-semibold ${INK} ${FOCUS}`}
                   >
-                    {showCompleted ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                    <ChevronDown className={`h-4 w-4 transition-transform ${showCompleted ? '' : '-rotate-90'}`} aria-hidden />
                     {t('bodyshop.page.completedJobs', { count: completedJobs.length })}
                   </button>
                   {showCompleted && (
-                    <div className="mt-3 space-y-2">
+                    <div className={`mt-1 divide-y overflow-hidden rounded-xl border bg-white divide-[#e8eeeb] dark:divide-gray-700 dark:bg-gray-800 ${LINE}`}>
                       {completedJobs.map(job => (
                         <CompletedJobCard
                           key={job.id}
@@ -1656,7 +1511,7 @@ export default function BodyshopPage() {
                       ))}
                     </div>
                   )}
-                </div>
+                </section>
               )}
             </div>
           </div>
@@ -1670,11 +1525,11 @@ export default function BodyshopPage() {
                   className="fixed inset-0 bg-black/50 z-40"
                   onClick={() => setSelectedJob(null)}
                 />
-                <div className="fixed inset-x-0 bottom-0 bg-[#012619] border-t border-[#025940] z-50 flex flex-col shadow-2xl rounded-t-2xl overflow-hidden max-h-[80vh]">
+                <div className="fixed inset-x-0 bottom-0 z-50 flex max-h-[88vh] flex-col overflow-hidden rounded-t-2xl bg-[#012619]">
                   <div className="flex justify-center py-2 flex-shrink-0">
                     <div className="w-9 h-1 rounded-full bg-white/20" />
                   </div>
-                  <div className="flex-1 overflow-y-auto min-h-0">
+                  <div className="flex min-h-0 flex-1 flex-col">
                     <JobDetailPanel
                       key={selectedJob.id}
                       job={selectedJob}
@@ -1695,7 +1550,7 @@ export default function BodyshopPage() {
               </div>
 
               {/* Desktop: side panel (PRESERVED) */}
-              <div className="hidden lg:flex fixed inset-y-0 right-0 w-[420px] bg-[#012619] border-l border-[#025940] z-30 flex-col shadow-2xl">
+              <div className={`hidden lg:flex fixed inset-y-0 right-0 w-[420px] z-30 flex-col border-l bg-white dark:bg-gray-900 ${LINE}`}>
                 <JobDetailPanel
                   key={selectedJob.id}
                   job={selectedJob}

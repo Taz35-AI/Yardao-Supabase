@@ -2416,9 +2416,9 @@ export const bg: DeepPartial<Dictionary> = {
   },
   bodyshop: {
     stage: { queued: 'На опашка', prep: 'Подготовка', paint: 'Боядисване', polish: 'Полиране', finishing: 'Финишна обработка' },
-    common: { cancel: 'Отказ', delete: 'Изтрий', save: 'Запази', saving: 'Запазване…', edit: 'Редактирай', add: 'Добави', optional: '(по избор)' },
+    common: { close: 'Затвори', cancel: 'Отказ', delete: 'Изтрий', save: 'Запази', saving: 'Запазване…', edit: 'Редактирай', add: 'Добави', optional: '(по избор)' },
     page: {
-      title: 'ТЕНЕКЕДЖИЙСТВО-БОЯДЖИЙСТВО',
+      title: 'Тенекеджийство-бояджийство',
       deleteJobTitle: 'Изтриване на наряда?',
       deleteJobBody: 'Това ще изтрие окончателно този наряд и всички записани часове. Действието е необратимо.',
       completedSummary: 'Завършен {date} · {hours} общо',

@@ -5,20 +5,16 @@
 
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import React, { useState, useEffect, useCallback, useRef } from 'react'
 import {
   X,
   Plus,
-  Clock,
   CheckCircle2,
   RotateCcw,
   Trash2,
   PenLine,
   Package,
   Search,
-  ChevronRight,
-  AlertTriangle,
-  StickyNote,
 } from 'lucide-react'
 import { stockService } from '@/lib/services/stockService'
 import { useAuth } from '@/contexts/AuthContext'
@@ -28,22 +24,17 @@ import { useMechanics } from '@/hooks/useMechanics'
 import { useT } from '@/lib/i18n'
 import type { BodyshopJob, DailyLog, MaterialLine, DamageItem } from '@/types/bodyshop'
 import type { StockPart } from '@/types/stock'
-import { stageConfigFor, workedBy } from '@/types/bodyshop'
+import { workedBy } from '@/types/bodyshop'
 import { MechanicSelect, WorkSummary, usePersonLookup, type Person } from './StageMoveDialog'
+import {
+  Avatar, BTN_PRIMARY, BTN_QUIET, FOCUS, ICON_BTN, ICON_BTN_DANGER, INK, INPUT, LABEL, LINE, MUTED,
+  Plate, StageBarDetailed, StageChip, formatHours, vehicleName,
+} from './ui'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function todayISO() {
   return new Date().toISOString().slice(0, 10)
-}
-
-function formatHours(h: number) {
-  if (!h) return '0h'
-  const hrs = Math.floor(h)
-  const mins = Math.round((h - hrs) * 60)
-  if (hrs === 0) return `${mins}m`
-  if (mins === 0) return `${hrs}h`
-  return `${hrs}h ${mins}m`
 }
 
 function formatDate(iso: string) {
@@ -64,6 +55,25 @@ function formatDateTime(iso: string) {
     minute: '2-digit',
   })
 }
+
+/** A part of the job with its heading; `aside` sits at the end of that line. */
+function Section({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className={`border-t px-5 py-5 first:border-t-0 ${LINE}`}>
+      <div className="mb-3 flex min-h-6 items-center justify-between gap-3">
+        <h3 className={`text-[15px] font-semibold ${INK}`}>{title}</h3>
+        {aside}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+const ADD_BTN =
+  `inline-flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-lg border border-[#c8d5ce] text-[#025940] transition-colors hover:bg-[#f3f7f5] disabled:opacity-40 dark:border-gray-600 dark:text-[#72A68E] dark:hover:bg-gray-700 ${FOCUS}`
+
+const OPTIONS =
+  `max-h-56 overflow-y-auto rounded-xl border bg-white dark:bg-gray-800 ${LINE}`
 
 // ─── Damage List Panel ────────────────────────────────────────────────────────
 // Shown above the log timeline in EVERY stage. The damage lines themselves can
@@ -187,92 +197,104 @@ function DamageEstimatesPanel({
   }
 
   return (
-    <div className="mx-4 mb-4 rounded-xl border border-[#025940]/40 overflow-hidden">
-      {/* Header */}
-      <div className="bg-[#025940]/30 px-4 py-2.5 flex items-center justify-between border-b border-[#025940]/40">
-        <div className="flex items-center gap-2">
-          <AlertTriangle className="w-3.5 h-3.5 text-[#b3f243]" />
-          <span className="text-xs font-bold text-white uppercase tracking-wider">{t('bodyshop.job.damageList')}</span>
-          <span className="text-[10px] font-mono text-[#72A68E]">
-            {t(sourceDamages.length === 1 ? 'bodyshop.job.itemCountOne' : 'bodyshop.job.itemCountMany', { count: sourceDamages.length })}
-          </span>
-          {job.damagesEstimated && (
-            <span className="text-[10px] font-bold bg-emerald-500/20 text-emerald-400 px-1.5 py-0.5 rounded-full">
-              ✓ {t('bodyshop.job.estimated')}
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-2">
+    <Section
+      title={t('bodyshop.job.damageList')}
+      aside={
+        <span className={`flex items-center gap-2 text-[13px] ${MUTED}`}>
           {totalEstimated > 0 && (
-            <span className="text-xs font-bold text-[#b3f243]">
+            <span className={`font-semibold tabular-nums ${INK}`}>
               {t('bodyshop.job.estimatedHours', { hours: formatHours(totalEstimated) })}
             </span>
           )}
-          {/* Admin unlock button — only shown when locked and user is admin */}
+          {job.damagesEstimated && (
+            <span className="inline-flex items-center gap-1 text-[#1c7350] dark:text-emerald-400">
+              <CheckCircle2 className="h-4 w-4" aria-hidden /> {t('bodyshop.job.estimated')}
+            </span>
+          )}
+          {!job.damagesEstimated && sourceDamages.length > 0 &&
+            t(sourceDamages.length === 1 ? 'bodyshop.job.itemCountOne' : 'bodyshop.job.itemCountMany', { count: sourceDamages.length })}
+          {/* Admin unlock — only while locked in prep */}
           {isLocked && isPrep && isAdminRole(userRole) && (
             <button
               onClick={() => setAdminUnlocked(true)}
-              className="text-[10px] font-bold text-[#72A68E] hover:text-amber-400 transition-colors px-2 py-0.5 rounded border border-[#025940]/60 hover:border-amber-400/40"
+              className={`h-8 rounded-lg px-2.5 font-semibold text-[#025940] hover:bg-[#eef3f0] dark:text-[#72A68E] dark:hover:bg-gray-700 ${FOCUS}`}
             >
               {t('bodyshop.common.edit')}
             </button>
           )}
-        </div>
-      </div>
+        </span>
+      }
+    >
+      {localDamages.length === 0 ? (
+        <p className={`text-sm ${MUTED}`}>{t('bodyshop.job.noDamages')}</p>
+      ) : (
+        <ul className={`divide-y rounded-lg border divide-[#e8eeeb] dark:divide-gray-700 ${LINE}`}>
+          {localDamages.map(d => (
+            <li key={d.id} className="flex min-h-11 items-center gap-2 py-1 pl-3 pr-1">
+              <span className={`flex-1 py-1 text-[15px] leading-snug ${INK}`}>{d.description}</span>
 
-      {/* Damage rows */}
-      <div className="divide-y divide-[#025940]/20">
-        {localDamages.map((d, i) => (
-          <div key={d.id} className="flex items-center gap-3 px-4 py-3">
-            <span className="w-5 h-5 rounded-full bg-[#025940]/40 text-[#72A68E] text-[10px] font-bold flex items-center justify-center flex-shrink-0">
-              {i + 1}
-            </span>
-            <span className="flex-1 text-sm text-white leading-tight">{d.description}</span>
+              {canEdit ? (
+                // Editable only in prep, until the estimates are locked
+                <span className="flex flex-shrink-0 items-center gap-1.5">
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.25"
+                    value={d.estimatedHours ?? ''}
+                    onChange={e => setHours(d.id, e.target.value)}
+                    placeholder="0"
+                    aria-label={`${d.description}: ${t('bodyshop.move.hours')}`}
+                    className={`h-9 w-16 text-center tabular-nums ${INPUT}`}
+                  />
+                  <span className={`text-sm ${MUTED}`}>h</span>
+                </span>
+              ) : d.estimatedHours != null && d.estimatedHours > 0 ? (
+                <span className={`flex-shrink-0 px-1 text-sm font-semibold tabular-nums ${INK}`}>{formatHours(d.estimatedHours)}</span>
+              ) : isPrep && isLocked ? (
+                <span className={`flex-shrink-0 px-1 text-sm ${MUTED}`}>–</span>
+              ) : null}
 
-            {canEdit ? (
-              // Editable input — only shown in prep and not locked
-              <div className="flex items-center gap-1.5 flex-shrink-0">
-                <input
-                  type="number"
-                  min="0"
-                  step="0.25"
-                  value={d.estimatedHours ?? ''}
-                  onChange={e => setHours(d.id, e.target.value)}
-                  placeholder="0"
-                  className="w-16 rounded-lg border border-[#025940] bg-[#025940]/30 px-2 py-1.5 text-sm text-center text-white focus:outline-none focus:border-[#72A68E] placeholder:text-[#72A68E]/40"
-                />
-                <span className="text-xs text-[#72A68E]">h</span>
-              </div>
-            ) : d.estimatedHours != null && d.estimatedHours > 0 ? (
-              // Read-only badge
-              <span className="text-xs font-bold text-[#b3f243] bg-[#025940]/40 px-2 py-0.5 rounded-lg flex-shrink-0">
-                {formatHours(d.estimatedHours)}
-              </span>
-            ) : isPrep && isLocked ? (
-              <span className="text-[10px] text-[#72A68E]/50 flex-shrink-0">—</span>
-            ) : null}
+              {canEditList && (
+                <button
+                  type="button"
+                  onClick={() => removeLine(d.id)}
+                  disabled={listBusy}
+                  aria-label={t('bodyshop.common.delete')}
+                  className={ICON_BTN_DANGER}
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
 
-            {canEditList && (
+      {/* Hours per line: hint and save */}
+      {canEdit && localDamages.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <span className={`text-[13px] ${isDirty || adminUnlocked ? 'font-medium text-[#8a5200] dark:text-amber-300' : MUTED}`}>
+            {isDirty ? t('bodyshop.job.unsavedChanges') : adminUnlocked ? t('bodyshop.job.adminEditMode') : t('bodyshop.job.enterHoursHint')}
+          </span>
+          <span className="flex items-center gap-2">
+            {adminUnlocked && (
               <button
-                type="button"
-                onClick={() => removeLine(d.id)}
-                disabled={listBusy}
-                aria-label={t('bodyshop.common.delete')}
-                className="flex-shrink-0 p-1 -mr-1 text-[#72A68E]/70 hover:text-red-400 transition-colors disabled:opacity-40"
+                onClick={() => { setAdminUnlocked(false); setLocalDamages(sourceDamages.map(d => ({ ...d }))); setIsDirty(false) }}
+                className={BTN_QUIET}
               >
-                <X className="w-4 h-4" />
+                {t('bodyshop.common.cancel')}
               </button>
             )}
-          </div>
-        ))}
-        {localDamages.length === 0 && (
-          <p className="px-4 py-3 text-xs text-[#72A68E]/70">{t('bodyshop.job.noDamages')}</p>
-        )}
-      </div>
+            <button onClick={handleSave} disabled={saving || !isDirty} className={`disabled:opacity-40 ${BTN_PRIMARY}`}>
+              {saving ? t('bodyshop.common.saving') : t('bodyshop.job.saveEstimates')}
+            </button>
+          </span>
+        </div>
+      )}
 
       {/* Add a damage line — type free text or pick from the list */}
       {canEditList && (
-        <div className="px-4 py-3 border-t border-[#025940]/40 bg-[#025940]/10 space-y-2">
+        <div className="mt-3 space-y-2">
           <div className="flex gap-2">
             <input
               type="text"
@@ -285,26 +307,27 @@ function DamageEstimatesPanel({
                 if (e.key === 'Escape') setShowOptions(false)
               }}
               placeholder={t('bodyshop.page.damagePlaceholder')}
-              className="flex-1 min-w-0 rounded-lg border border-[#025940] bg-[#025940]/30 px-3 py-2 text-sm text-white focus:outline-none focus:border-[#72A68E] placeholder:text-[#72A68E]/50"
+              aria-label={t('bodyshop.page.damagePlaceholder')}
+              className={`h-11 min-w-0 flex-1 ${INPUT}`}
             />
             <button
               type="button"
               onClick={() => addLine(newDamage)}
               disabled={!newDamage.trim() || listBusy}
               aria-label={t('bodyshop.common.add')}
-              className="flex-shrink-0 px-3 rounded-lg bg-[#b3f243] text-[#012619] disabled:opacity-40 hover:bg-[#c5f564] active:scale-95 transition-all"
+              className={ADD_BTN}
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="h-5 w-5" />
             </button>
           </div>
           {showOptions && suggestions.length > 0 && (
-            <div className="rounded-lg border border-[#025940] bg-[#012619] max-h-44 overflow-y-auto">
+            <div className={OPTIONS}>
               {suggestions.map(opt => (
                 <button
                   key={opt}
                   type="button"
                   onMouseDown={e => { e.preventDefault(); addLine(opt) }}
-                  className="w-full text-left px-3 py-2 text-sm text-white hover:bg-[#025940]/50 active:bg-[#025940] transition-colors border-b border-[#025940]/40 last:border-b-0"
+                  className={`w-full border-b px-3 py-2.5 text-left text-sm last:border-b-0 hover:bg-[#f3f7f5] dark:hover:bg-gray-700 ${INK} ${LINE}`}
                 >
                   {opt}
                 </button>
@@ -314,43 +337,16 @@ function DamageEstimatesPanel({
         </div>
       )}
 
-      {/* Footer */}
-      {canEdit && (
-        <div className="px-4 py-3 border-t border-[#025940]/40 bg-[#025940]/10 flex items-center justify-between gap-3">
-          <span className="text-[11px] text-[#72A68E]">
-            {isDirty ? t('bodyshop.job.unsavedChanges') : adminUnlocked ? <>⚠️ {t('bodyshop.job.adminEditMode')}</> : t('bodyshop.job.enterHoursHint')}
-          </span>
-          <div className="flex items-center gap-2">
-            {adminUnlocked && (
-              <button
-                onClick={() => { setAdminUnlocked(false); setLocalDamages(sourceDamages.map(d => ({ ...d }))); setIsDirty(false) }}
-                className="px-3 py-1.5 text-xs text-[#72A68E] border border-[#025940]/60 rounded-lg hover:border-[#72A68E]/40 transition-colors"
-              >
-                {t('bodyshop.common.cancel')}
-              </button>
-            )}
-            <button
-              onClick={handleSave}
-              disabled={saving || !isDirty}
-              className="px-4 py-1.5 bg-[#b3f243] text-[#012619] text-xs font-bold rounded-lg disabled:opacity-40 hover:bg-[#c5f564] active:scale-95 transition-all"
-            >
-              {saving ? t('bodyshop.common.saving') : t('bodyshop.job.saveEstimates')}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Locked message for non-prep stages */}
+      {/* Why there are no hours yet, outside prep */}
       {!isPrep && sourceDamages.length > 0 && !job.damagesEstimated && (
-        <div className="px-4 py-2 border-t border-[#025940]/40">
-          <p className="text-[10px] text-[#72A68E]/60 text-center">
-            {t('bodyshop.job.estimatesSetInPrep', { stage: t('bodyshop.stage.prep') })}
-          </p>
-        </div>
+        <p className={`mt-2 text-[13px] ${MUTED}`}>
+          {t('bodyshop.job.estimatesSetInPrep', { stage: t('bodyshop.stage.prep') })}
+        </p>
       )}
-    </div>
+    </Section>
   )
 }
+
 // ─── Sub-component: Log card ──────────────────────────────────────────────────
 
 function LogCard({
@@ -368,79 +364,51 @@ function LogCard({
   const [expanded, setExpanded] = useState(false)
   const hasMaterials = log.materials && log.materials.length > 0
   return (
-    <div
-      className={`rounded-xl border transition-all ${
-        isToday
-          ? 'border-[#b3f243]/40 bg-[#b3f243]/5'
-          : 'border-[#025940]/40 bg-[#025940]/10'
-      }`}
-    >
-      <div className="flex items-center gap-2 px-3 py-3">
-        <div
-          className={`w-2 h-2 rounded-full flex-shrink-0 ${
-            isToday ? 'bg-[#b3f243]' : 'bg-[#72A68E]'
-          }`}
-        />
-
-        <div className="flex-1 min-w-0">
-          <p className={`text-sm font-semibold ${isToday ? 'text-[#b3f243]' : 'text-white'}`}>
-            {formatDate(log.date)}
-            {isToday && (
-              <span className="ml-2 text-[10px] font-bold bg-[#b3f243]/20 text-[#b3f243] px-1.5 py-0.5 rounded-full">
-                {t('bodyshop.job.today')}
-              </span>
-            )}
+    <li className="py-1.5 pl-3 pr-1">
+      <div className="flex items-center gap-2">
+        <Avatar name={workedBy(log).name} className="h-8 w-8 text-xs" />
+        <div className="min-w-0 flex-1">
+          <p className={`truncate text-[15px] font-medium leading-snug ${INK}`}>{workedBy(log).name}</p>
+          <p className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] leading-snug ${MUTED}`}>
+            <span className={isToday ? 'font-semibold text-[#025940] dark:text-[#b3f243]' : undefined}>
+              {isToday ? t('bodyshop.staff.todayLabel') : formatDate(log.date)}
+            </span>
+            <StageChip stage={log.stage} />
           </p>
-          <p className="text-[11px] text-[#72A68E]/70 mt-0.5 flex items-center gap-1 flex-wrap">
-            <span className="inline-block w-3 h-3 rounded-full bg-[#025940] border border-[#72A68E]/40 flex-shrink-0" />
-            {workedBy(log).name}
-            <span className="text-[#72A68E]/50">· {t(`bodyshop.stage.${log.stage}`)}</span>
-          </p>
-          {log.notes && (
-            <p className="text-xs text-[#72A68E] truncate mt-0.5">{log.notes}</p>
-          )}
         </div>
-
-        <span className="flex-shrink-0 text-sm font-bold text-white bg-[#025940] px-2 py-1 rounded-lg">
-          {formatHours(log.hours)}
-        </span>
-
-        {hasMaterials && (
-          <button
-            onClick={() => setExpanded(v => !v)}
-            className="flex-shrink-0 p-1.5 text-[#72A68E] hover:text-white transition-colors"
-          >
-            <Package className="w-4 h-4" />
+        <span className={`flex-shrink-0 text-[15px] font-bold tabular-nums ${INK}`}>{formatHours(log.hours)}</span>
+        <span className="flex flex-shrink-0">
+          {hasMaterials && (
+            <button
+              onClick={() => setExpanded(v => !v)}
+              aria-expanded={expanded}
+              aria-label={t('bodyshop.job.materialsOptional')}
+              className={ICON_BTN}
+            >
+              <Package className="h-4 w-4" />
+            </button>
+          )}
+          <button onClick={() => onEdit(log)} aria-label={t('bodyshop.common.edit')} className={ICON_BTN}>
+            <PenLine className="h-4 w-4" />
           </button>
-        )}
-
-        <button
-          onClick={() => onEdit(log)}
-          className="flex-shrink-0 p-1.5 text-[#72A68E] hover:text-[#b3f243] transition-colors"
-        >
-          <PenLine className="w-4 h-4" />
-        </button>
-
-        <button
-          onClick={() => onDelete(log.id!)}
-          className="flex-shrink-0 p-1.5 text-[#72A68E] hover:text-red-400 transition-colors"
-        >
-          <Trash2 className="w-4 h-4" />
-        </button>
+          <button onClick={() => onDelete(log.id!)} aria-label={t('bodyshop.common.delete')} className={ICON_BTN_DANGER}>
+            <Trash2 className="h-4 w-4" />
+          </button>
+        </span>
       </div>
+      {log.notes && <p className={`mt-0.5 break-words pb-1 pl-10 pr-2 text-sm ${INK}`}>{log.notes}</p>}
 
       {hasMaterials && expanded && (
-        <div className="border-t border-[#025940]/40 px-3 pb-3 pt-2 space-y-1">
+        <ul className="mb-1.5 ml-10 mr-2 mt-1.5 space-y-1 rounded-lg bg-[#f3f7f5] px-3 py-2 text-sm dark:bg-gray-800">
           {log.materials.map(m => (
-            <div key={m.id} className="flex items-center gap-2 text-xs text-[#72A68E]">
-              <span className="w-1 h-1 rounded-full bg-[#72A68E] flex-shrink-0" />
-              <span className="flex-1">{m.name}</span>
-              <span className="text-white font-medium">{m.quantity} {m.unit}</span>
-            </div>
+            <li key={m.id} className="flex items-baseline gap-2">
+              <span className={`flex-1 ${MUTED}`}>{m.name}</span>
+              <span className={`font-medium tabular-nums ${INK}`}>{m.quantity} {m.unit}</span>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
-    </div>
+    </li>
   )
 }
 
@@ -512,39 +480,34 @@ function StockPartSearch({
 
   return (
     <div className="relative" ref={dropdownRef}>
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#72A68E]" />
-        <input
-          ref={inputRef}
-          placeholder={t('bodyshop.job.searchStockParts')}
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          onFocus={() => { if (results.length > 0) setShowDropdown(true) }}
-          className="w-full bg-[#025940]/30 border border-[#025940] rounded-xl pl-10 pr-4 py-3 text-base text-white focus:outline-none focus:border-[#72A68E] placeholder:text-[#72A68E]/50"
-        />
-        {loading && (
-          <div className="absolute right-3 top-1/2 -translate-y-1/2">
-            <div className="w-4 h-4 border-2 border-[#025940] border-t-[#b3f243] rounded-full animate-spin" />
-          </div>
-        )}
-      </div>
+      <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-[#5b6f65] dark:text-gray-400" aria-hidden />
+      <input
+        ref={inputRef}
+        placeholder={t('bodyshop.job.searchStockParts')}
+        aria-label={t('bodyshop.job.searchStockParts')}
+        value={search}
+        onChange={e => setSearch(e.target.value)}
+        onFocus={() => { if (results.length > 0) setShowDropdown(true) }}
+        className={`h-11 w-full !pl-9 ${INPUT}`}
+      />
+      {loading && (
+        <div className="absolute right-3 top-3.5">
+          <div className="h-4 w-4 animate-spin rounded-full border-2 border-[#025940]/25 border-t-[#025940] dark:border-gray-600 dark:border-t-[#72A68E]" />
+        </div>
+      )}
 
       {showDropdown && results.length > 0 && (
-        <div className="absolute z-20 left-0 right-0 mt-1 bg-[#012619] border border-[#025940] rounded-xl shadow-lg overflow-hidden max-h-64 overflow-y-auto">
+        <div className={`absolute inset-x-0 z-20 mt-1.5 shadow-[0_12px_28px_-8px_rgba(1,38,25,0.3)] ${OPTIONS}`}>
           {results.map((part) => (
             <button
               key={part.id}
               onClick={() => handleSelect(part)}
-              className="w-full px-4 py-3 text-left hover:bg-[#025940]/50 active:bg-[#025940] transition-colors flex items-center gap-3 border-b border-[#025940]/50 last:border-b-0"
+              className={`w-full border-b px-3 py-2.5 text-left last:border-b-0 hover:bg-[#f3f7f5] dark:hover:bg-gray-700 ${LINE}`}
             >
-              <Package className="w-5 h-5 text-[#72A68E] flex-shrink-0" />
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-white truncate">{part.partName}</p>
-                <p className="text-xs text-[#72A68E]">
-                  {part.partNumber} · {part.unit === 'liters' ? `${(part.quantity * 1000).toLocaleString()} ml` : `${part.quantity} pcs`} {t('bodyshop.job.inStock')}
-                </p>
-              </div>
-              <ChevronRight className="w-4 h-4 text-[#72A68E]" />
+              <span className={`block truncate text-sm font-semibold ${INK}`}>{part.partName}</span>
+              <span className={`block text-[13px] ${MUTED}`}>
+                {part.partNumber} · {part.unit === 'liters' ? `${(part.quantity * 1000).toLocaleString()} ml` : `${part.quantity} pcs`} {t('bodyshop.job.inStock')}
+              </span>
             </button>
           ))}
         </div>
@@ -573,20 +536,21 @@ function MaterialLineItem({
 }) {
   const t = useT()
   return (
-    <div className="flex items-center gap-2 p-3 bg-[#025940]/20 rounded-xl">
+    <div className={`flex items-center gap-2 rounded-lg border py-1.5 pl-3 pr-1 ${LINE}`}>
       {material.isCustom ? (
         <input
           type="text"
           placeholder={t('bodyshop.job.materialNamePlaceholder')}
+          aria-label={t('bodyshop.job.materialNamePlaceholder')}
           value={material.name}
           onChange={e => onUpdate(material.id, 'name', e.target.value)}
-          className="flex-1 min-w-0 bg-transparent text-sm font-medium text-white placeholder:text-[#72A68E]/50 focus:outline-none"
+          className={`h-9 min-w-0 flex-1 ${INPUT}`}
         />
       ) : (
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium text-white truncate">{material.name}</p>
+        <div className="min-w-0 flex-1">
+          <p className={`truncate text-sm font-medium ${INK}`}>{material.name}</p>
           {material.inStock !== undefined && (
-            <p className="text-[10px] text-[#72A68E]">
+            <p className={`text-xs ${MUTED}`}>
               {material.inStock.toLocaleString()} {material.unit} {t('bodyshop.job.inStock')}
             </p>
           )}
@@ -599,24 +563,23 @@ function MaterialLineItem({
         step={material.unit === 'ml' ? '50' : '1'}
         value={material.quantity}
         onChange={e => onUpdate(material.id, 'quantity', parseFloat(e.target.value) || 0)}
-        className="w-20 bg-[#025940]/30 border border-[#025940] rounded-lg px-2 py-2 text-sm text-white text-center focus:outline-none focus:border-[#72A68E]"
+        aria-label={material.name}
+        className={`h-9 w-20 text-center tabular-nums ${INPUT}`}
       />
       {material.isCustom ? (
         <input
           type="text"
           placeholder={t('bodyshop.job.unitPlaceholder')}
+          aria-label={t('bodyshop.job.unitPlaceholder')}
           value={material.unit}
           onChange={e => onUpdate(material.id, 'unit', e.target.value)}
-          className="w-12 bg-transparent text-xs text-[#72A68E] text-center focus:outline-none"
+          className={`h-9 w-14 !px-1 text-center ${INPUT}`}
         />
       ) : (
-        <span className="text-xs text-[#72A68E] w-8 text-center">{material.unit}</span>
+        <span className={`w-8 text-center text-[13px] ${MUTED}`}>{material.unit}</span>
       )}
-      <button
-        onClick={() => onRemove(material.id)}
-        className="p-2 text-[#72A68E] hover:text-red-400 active:text-red-500 transition-colors"
-      >
-        <X className="w-5 h-5" />
+      <button onClick={() => onRemove(material.id)} aria-label={t('bodyshop.common.delete')} className={ICON_BTN_DANGER}>
+        <X className="h-4 w-4" />
       </button>
     </div>
   )
@@ -723,61 +686,62 @@ function LogForm({
   const isValid = hoursNum > 0 && !isNaN(hoursNum) && (!showMechanic || !!mechanicId)
 
   return (
-    <div className="rounded-xl border border-[#b3f243]/30 bg-[#012619] p-3 space-y-3">
-      <p className="text-base font-bold text-white">
+    <div className="space-y-4 rounded-xl bg-[#f3f7f5] p-4 dark:bg-gray-800">
+      <p className={`text-[15px] font-semibold ${INK}`}>
         {initialLog ? t('bodyshop.job.editEntry') : t('bodyshop.job.logHours')}
       </p>
 
-      <div>
-        <label className="block text-xs text-[#72A68E] mb-2">{t('bodyshop.job.date')}</label>
-        <input
-          type="date"
-          value={date}
-          onChange={e => setDate(e.target.value)}
-          className="w-full bg-[#025940]/30 border border-[#025940] rounded-xl px-4 py-3 text-base text-white focus:outline-none focus:border-[#72A68E]"
-        />
-      </div>
-
       {showMechanic && (
-        <div>
-          <label className="block text-xs text-[#72A68E] mb-1.5">{t('bodyshop.move.workedBy')}</label>
-          <MechanicSelect tone="dark" value={mechanicId} onChange={setMechanicId} keep={keep}
+        <label className="block">
+          <span className={LABEL}>{t('bodyshop.move.workedBy')}</span>
+          <MechanicSelect value={mechanicId} onChange={setMechanicId} keep={keep}
             placeholder={t('bodyshop.move.chooseMechanic')} />
-        </div>
+        </label>
       )}
 
-      <div>
-        <label className="block text-xs text-[#72A68E] mb-1.5">{t('bodyshop.job.hoursWorked')}</label>
-        <input
-          type="number"
-          inputMode="decimal"
-          step="0.25"
-          min="0.25"
-          max="24"
-          placeholder={t('bodyshop.job.hoursPlaceholder')}
-          value={hours}
-          onChange={e => setHours(e.target.value)}
-          className="w-full bg-[#025940]/30 border border-[#025940] rounded-xl px-4 py-3 text-base text-white focus:outline-none focus:border-[#72A68E] placeholder:text-[#72A68E]/40"
-        />
+      <div className="grid grid-cols-2 gap-3">
+        <label className="block min-w-0">
+          <span className={LABEL}>{t('bodyshop.job.hoursWorked')}</span>
+          <input
+            type="number"
+            inputMode="decimal"
+            step="0.25"
+            min="0.25"
+            max="24"
+            placeholder={t('bodyshop.job.hoursPlaceholder')}
+            value={hours}
+            onChange={e => setHours(e.target.value)}
+            className={`h-11 w-full tabular-nums ${INPUT}`}
+          />
+        </label>
+        <label className="block min-w-0">
+          <span className={LABEL}>{t('bodyshop.job.date')}</span>
+          <input
+            type="date"
+            value={date}
+            onChange={e => setDate(e.target.value)}
+            className={`h-11 w-full ${INPUT}`}
+          />
+        </label>
       </div>
 
-      <div>
-        <label className="block text-xs text-[#72A68E] mb-2">{t('bodyshop.job.notesOptional')}</label>
+      <label className="block">
+        <span className={LABEL}>{t('bodyshop.job.notesOptional')}</span>
         <textarea
-          rows={1}
+          rows={2}
           placeholder={t('bodyshop.job.notesPlaceholder')}
           value={notes}
           onChange={e => setNotes(e.target.value)}
-          className="w-full bg-[#025940]/30 border border-[#025940] rounded-xl px-4 py-3 text-base text-white focus:outline-none focus:border-[#72A68E] placeholder:text-[#72A68E]/40 resize-none"
+          className={`block w-full resize-none py-2.5 ${INPUT}`}
         />
-      </div>
+      </label>
 
       <div>
-        <label className="block text-xs text-[#72A68E] mb-2">{t('bodyshop.job.materialsOptional')}</label>
+        <p className={LABEL}>{t('bodyshop.job.materialsOptional')}</p>
         <StockPartSearch organizationId={organizationId} onSelect={handleAddFromStock} />
 
         {materials.length > 0 && (
-          <div className="mt-3 space-y-2">
+          <div className="mt-2 space-y-2">
             {materials.map(mat => (
               <MaterialLineItem
                 key={mat.id}
@@ -792,26 +756,17 @@ function LogForm({
         <button
           type="button"
           onClick={handleAddCustom}
-          className="mt-3 w-full py-3 rounded-xl border border-dashed border-[#025940] text-sm text-[#72A68E] hover:text-white hover:border-[#72A68E] active:bg-[#025940]/20 transition-colors flex items-center justify-center gap-2"
+          className={`-ml-2 mt-1 inline-flex h-10 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-[#025940] hover:bg-[#e4ece8] dark:text-[#72A68E] dark:hover:bg-gray-700 ${FOCUS}`}
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="h-4 w-4" aria-hidden />
           {t('bodyshop.job.addCustomMaterial')}
         </button>
       </div>
 
-      <div className="flex gap-2 pt-1">
-        <button
-          onClick={handleSave}
-          disabled={!isValid || saving}
-          className="flex-1 py-2.5 rounded-xl bg-[#b3f243] text-[#012619] text-sm font-bold disabled:opacity-40 hover:bg-[#c5f564] active:bg-[#a8e03d] transition-colors"
-        >
+      <div className="flex gap-2.5">
+        <button onClick={onCancel} className={`flex-1 bg-white dark:bg-transparent ${BTN_QUIET}`}>{t('bodyshop.common.cancel')}</button>
+        <button onClick={handleSave} disabled={!isValid || saving} className={`flex-1 disabled:opacity-40 ${BTN_PRIMARY}`}>
           {saving ? t('bodyshop.common.saving') : t('bodyshop.common.save')}
-        </button>
-        <button
-          onClick={onCancel}
-          className="px-4 py-2.5 rounded-xl border border-[#025940] text-[#72A68E] text-sm hover:text-white hover:border-[#72A68E] transition-colors"
-        >
-          {t('bodyshop.common.cancel')}
         </button>
       </div>
     </div>
@@ -875,7 +830,6 @@ export function JobDetailPanel({
   const [userRole, setUserRole] = useState<'admin' | 'member' | 'mechanic' | 'garage_manager'>('member')
 
   const today = todayISO()
-  const stageConfig = stageConfigFor(job.stage)
 
   useEffect(() => {
     const loadOrg = async () => {
@@ -943,59 +897,32 @@ export function JobDetailPanel({
   }
 
   return (
-    <div className="flex flex-col h-full">
-      {/* Header */}
-      <div className="flex items-start justify-between p-4 border-b border-[#025940]">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1 flex-wrap">
-            <span className="text-xl font-black text-white tracking-wider">
-              {job.vehicleRegistration}
-            </span>
-            <span
-              className="text-[10px] font-bold px-2 py-0.5 rounded-full"
-              style={{ backgroundColor: stageConfig.bgColor, color: stageConfig.color }}
-            >
-              {t(`bodyshop.stage.${job.stage || 'queued'}`)}
-            </span>
-          </div>
-          {(job.vehicleMake || job.vehicleModel) && (
-            <p className="text-sm text-[#72A68E]">
-              {[job.vehicleMake, job.vehicleModel].filter(Boolean).join(' ')}
-            </p>
-          )}
-          <div className="flex items-center gap-2 mt-1 flex-wrap">
-            <span className="text-xs text-[#72A68E]">
-              {t('bodyshop.job.total')} <span className="text-white font-semibold">{formatHours(job.totalHours)}</span>
-            </span>
-            {job.stageHours && Object.entries(job.stageHours).map(([stage, hrs]) => {
-              if (!hrs) return null
-              const cfg = stageConfigFor(stage)
-              return (
-                <span
-                  key={stage}
-                  className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full"
-                  style={{ backgroundColor: cfg.bgColor, color: cfg.color }}
-                >
-                  {t(`bodyshop.stage.${stage}`)}: {formatHours(hrs)}
-                </span>
-              )
-            })}
-          </div>
+    <div className="flex min-h-0 flex-1 flex-col bg-white dark:bg-gray-900">
+      {/* The vehicle: plate, stage and where the hours went */}
+      <header className="flex-shrink-0 bg-[#012619] px-5 pb-4 pt-4">
+        <div className="flex items-center gap-3">
+          <Plate reg={job.vehicleRegistration} size="lg" />
+          <button
+            onClick={onClose}
+            aria-label={t('bodyshop.common.close')}
+            className="-mr-2 ml-auto inline-flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg text-[#a9c4b8] transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+          >
+            <X className="h-5 w-5" />
+          </button>
         </div>
-        <button
-          onClick={onClose}
-          className="p-2 text-[#72A68E] hover:text-white transition-colors -mr-1"
-        >
-          <X className="w-6 h-6" />
-        </button>
-      </div>
+        <div className="mb-4 mt-2 flex items-baseline justify-between gap-3">
+          <p className="min-w-0 truncate text-[15px] text-white">
+            {vehicleName(job) || t(`bodyshop.stage.${job.stage || 'queued'}`)}
+          </p>
+          <p className="flex-shrink-0 text-sm text-[#a9c4b8]">
+            {t('bodyshop.job.total')} <span className="text-lg font-bold tabular-nums text-white">{formatHours(job.totalHours)}</span>
+          </p>
+        </div>
+        <StageBarDetailed job={job} />
+      </header>
 
-      {/* Body */}
-      <div className="flex-1 overflow-y-auto pt-4 space-y-4">
-
-        {/* 👤 Mechanic assignment — only renders when the parent passed the
-            onAssignMechanic handler, so callers that don't need the feature
-            see no change in behaviour. */}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {/* Only when the parent passed onAssignMechanic. */}
         {onAssignMechanic && job.id && (
           <MechanicAssignSection
             jobId={job.id}
@@ -1005,7 +932,6 @@ export function JobDetailPanel({
           />
         )}
 
-        {/* 🔧 Damage estimates panel — shown whenever the job has damages */}
         <DamageEstimatesPanel
           job={job}
           onUpdateDamages={onUpdateDamages}
@@ -1014,7 +940,7 @@ export function JobDetailPanel({
           userRole={userRole}
         />
 
-        {/* 📝 Notes — one shared list per job, visible to all users */}
+        {/* Notes — one shared list per job, visible to all users */}
         <NotesSection
           job={job}
           currentUserId={user?.uid}
@@ -1023,63 +949,55 @@ export function JobDetailPanel({
           onDeleteNote={onDeleteNote}
         />
 
-        <div className="px-4 space-y-4">
-          {/* Queued: no log button, just info */}
+        <Section title={t('bodyshop.job.timeLog')}>
+          {/* Queued: no hours yet, only what to do next */}
           {job.status === 'open' && job.stage === 'queued' && !showForm && (
-            <div className="w-full flex flex-col items-center gap-2 py-6 rounded-xl border border-[#025940]/30 bg-[#025940]/10 text-center">
-              <Clock className="w-5 h-5 text-[#72A68E]" />
-              <p className="text-sm text-[#72A68E]">{t('bodyshop.job.waitingInQueue')}</p>
-              <p className="text-xs text-[#72A68E]/50 px-6">
-                {t('bodyshop.job.moveToPrepHint', { stage: t('bodyshop.stage.prep') })}
-              </p>
-            </div>
+            <p className={`mb-3 text-sm ${MUTED}`}>
+              <span className={`font-semibold ${INK}`}>{t('bodyshop.job.waitingInQueue')}.</span>{' '}
+              {t('bodyshop.job.moveToPrepHint', { stage: t('bodyshop.stage.prep') })}
+            </p>
           )}
 
-          {/* Active stages: log button */}
           {job.status === 'open' && job.stage !== 'queued' && !showForm && (
             <button
               onClick={() => {
                 setEditingLog(null)
                 setShowForm(true)
               }}
-              className="w-full flex items-center justify-center gap-2 py-4 rounded-xl border-2 border-dashed border-[#b3f243]/40 text-[#b3f243] text-base font-semibold hover:bg-[#b3f243]/5 active:bg-[#b3f243]/10 transition-colors"
+              className={`mb-4 w-full !h-11 ${BTN_QUIET}`}
             >
-              <Plus className="w-5 h-5" />
+              <Plus className="h-4 w-4" aria-hidden />
               {t('bodyshop.job.logHours')}
             </button>
           )}
 
           {showForm && (
-            <LogForm
-              initialDate={editingLog?.date || today}
-              initialLog={editingLog}
-              defaultMechanic={assigned}
-              organizationId={organizationId}
-              onSave={handleSave}
-              onCancel={() => { setShowForm(false); setEditingLog(null) }}
-              saving={saving}
-            />
+            <div className="mb-4">
+              <LogForm
+                key={editingLog?.id ?? 'new'}
+                initialDate={editingLog?.date || today}
+                initialLog={editingLog}
+                defaultMechanic={assigned}
+                organizationId={organizationId}
+                onSave={handleSave}
+                onCancel={() => { setShowForm(false); setEditingLog(null) }}
+                saving={saving}
+              />
+            </div>
           )}
 
-          {loadingLogs ? (
+          {loadingLogs && logs.length === 0 ? (
             <div className="flex justify-center py-8">
-              <div className="w-6 h-6 border-2 border-[#025940] border-t-[#b3f243] rounded-full animate-spin" />
+              <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#025940]/25 border-t-[#025940] dark:border-gray-700 dark:border-t-[#72A68E]" />
             </div>
           ) : logs.length === 0 ? (
-            <div className="text-center py-10 text-[#72A68E]/50 text-sm">
+            <p className={`text-sm ${MUTED}`}>
               {job.stage === 'queued'
                 ? t('bodyshop.job.hoursAfterPrep', { stage: t('bodyshop.stage.prep') })
                 : t('bodyshop.job.noEntries')}
-            </div>
+            </p>
           ) : (
-            <div className="space-y-2">
-              <p className="text-xs text-[#72A68E] font-semibold uppercase tracking-wider px-1">
-                {t('bodyshop.move.whoWorked')}
-              </p>
-              <WorkSummary logs={logs} tone="dark" />
-              <p className="text-xs text-[#72A68E] font-semibold uppercase tracking-wider px-1 pt-3">
-                {t('bodyshop.job.timeLog')}
-              </p>
+            <ul className={`divide-y rounded-lg border divide-[#e8eeeb] dark:divide-gray-700 ${LINE}`}>
               {[...logs].reverse().map(log => (
                 <LogCard
                   key={log.id}
@@ -1089,34 +1007,29 @@ export function JobDetailPanel({
                   onDelete={handleDelete}
                 />
               ))}
-            </div>
+            </ul>
           )}
-        </div>
+        </Section>
+
+        {logs.length > 0 && (
+          <Section title={t('bodyshop.move.whoWorked')}>
+            <WorkSummary logs={logs} />
+          </Section>
+        )}
       </div>
 
-      {/* Footer */}
-      <div className="p-4 border-t border-[#025940]">
-        <button
-          onClick={handleToggleStatus}
-          disabled={completing}
-          className={`w-full py-3.5 rounded-xl text-base font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-50 ${
-            job.status === 'open'
-              ? 'bg-[#025940] text-[#72A68E] hover:bg-[#014730] hover:text-white active:bg-[#013520]'
-              : 'bg-[#025940]/30 border border-[#025940] text-[#72A68E] hover:text-white'
-          }`}
-        >
-          {job.status === 'open' ? (
-            <>
-              <CheckCircle2 className="w-5 h-5" />
-              {completing ? t('bodyshop.job.marking') : t('bodyshop.job.markComplete')}
-            </>
-          ) : (
-            <>
-              <RotateCcw className="w-5 h-5" />
-              {completing ? t('bodyshop.job.reopening') : t('bodyshop.job.reopenJob')}
-            </>
-          )}
-        </button>
+      <div className={`flex-shrink-0 border-t bg-[#f8faf9] px-5 pb-[max(0.875rem,env(safe-area-inset-bottom))] pt-3.5 dark:bg-gray-900 ${LINE}`}>
+        {job.status === 'open' ? (
+          <button onClick={handleToggleStatus} disabled={completing} className={`w-full !h-11 disabled:opacity-50 ${BTN_PRIMARY}`}>
+            <CheckCircle2 className="h-4 w-4" aria-hidden />
+            {completing ? t('bodyshop.job.marking') : t('bodyshop.job.markComplete')}
+          </button>
+        ) : (
+          <button onClick={handleToggleStatus} disabled={completing} className={`w-full !h-11 bg-white disabled:opacity-50 dark:bg-gray-800 ${BTN_QUIET}`}>
+            <RotateCcw className="h-4 w-4" aria-hidden />
+            {completing ? t('bodyshop.job.reopening') : t('bodyshop.job.reopenJob')}
+          </button>
+        )}
       </div>
     </div>
   )
@@ -1162,30 +1075,22 @@ function NotesSection({
   }
 
   return (
-    <div className="mx-4 rounded-xl border border-[#025940]/40 overflow-hidden">
-      <div className="bg-[#025940]/30 px-4 py-2.5 flex items-center justify-between gap-2 border-b border-[#025940]/40">
-        <div className="flex items-center gap-2 min-w-0">
-          <StickyNote className="w-3.5 h-3.5 text-[#b3f243] flex-shrink-0" />
-          <span className="text-xs font-bold text-white uppercase tracking-wider">{t('bodyshop.job.notes')}</span>
-          {notes.length > 0 && (
-            <span className="text-[10px] font-mono text-[#72A68E]">{notes.length}</span>
-          )}
-        </div>
-        <span className="text-[10px] text-[#72A68E] truncate">{t('bodyshop.job.notesVisibleToAll')}</span>
-      </div>
-
+    <Section
+      title={t('bodyshop.job.notes')}
+      aside={<span className={`truncate text-[13px] ${MUTED}`}>{t('bodyshop.job.notesVisibleToAll')}</span>}
+    >
       {notes.length === 0 ? (
-        <p className="px-4 py-3 text-xs text-[#72A68E]/70">{t('bodyshop.job.noNotes')}</p>
+        <p className={`text-sm ${MUTED}`}>{t('bodyshop.job.noNotes')}</p>
       ) : (
-        <div className="divide-y divide-[#025940]/20">
+        <ul className="space-y-2">
           {[...notes].reverse().map(n => {
             const canDelete = !!onDeleteNote && (n.createdBy === currentUserId || isAdminRole(userRole))
             return (
-              <div key={n.id} className="flex items-start gap-2 px-4 py-3">
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm text-white leading-snug whitespace-pre-wrap break-words">{n.text}</p>
-                  <p className="text-[11px] text-[#72A68E]/80 mt-1">
-                    {[n.createdByName, formatDateTime(n.createdAt)].filter(Boolean).join(' · ')}
+              <li key={n.id} className="flex items-start gap-1 rounded-lg bg-[#fbf3d3] py-2.5 pl-3 pr-1 dark:bg-[#3a3214]">
+                <div className="min-w-0 flex-1">
+                  <p className="whitespace-pre-wrap break-words text-[15px] leading-snug text-[#2f270a] dark:text-[#f6ebc0]">{n.text}</p>
+                  <p className="mt-1 text-[13px] text-[#6a5a1e] dark:text-[#cbbb7d]">
+                    {[n.createdByName, formatDateTime(n.createdAt)].filter(Boolean).join(', ')}
                   </p>
                 </div>
                 {canDelete && (
@@ -1194,37 +1099,35 @@ function NotesSection({
                     onClick={() => remove(n.id)}
                     disabled={busy}
                     aria-label={t('bodyshop.common.delete')}
-                    className="flex-shrink-0 p-1 -mr-1 text-[#72A68E]/70 hover:text-red-400 transition-colors disabled:opacity-40"
+                    className={ICON_BTN_DANGER}
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Trash2 className="h-4 w-4" />
                   </button>
                 )}
-              </div>
+              </li>
             )
           })}
-        </div>
+        </ul>
       )}
 
       {onAddNote && (
-        <div className="px-4 py-3 border-t border-[#025940]/40 bg-[#025940]/10 space-y-2">
+        <div className="mt-3 space-y-2">
           <textarea
             rows={2}
             value={text}
             onChange={e => setText(e.target.value)}
             placeholder={t('bodyshop.job.notePlaceholder')}
-            className="w-full rounded-lg border border-[#025940] bg-[#025940]/30 px-3 py-2 text-sm text-white focus:outline-none focus:border-[#72A68E] placeholder:text-[#72A68E]/50 resize-none"
+            aria-label={t('bodyshop.job.notePlaceholder')}
+            className={`block w-full resize-none py-2.5 ${INPUT}`}
           />
-          <button
-            type="button"
-            onClick={submit}
-            disabled={!text.trim() || busy}
-            className="w-full py-2 rounded-lg bg-[#b3f243] text-[#012619] text-xs font-bold disabled:opacity-40 hover:bg-[#c5f564] active:scale-95 transition-all"
-          >
-            {busy ? t('bodyshop.common.saving') : t('bodyshop.job.addNote')}
-          </button>
+          {text.trim() && (
+            <button type="button" onClick={submit} disabled={busy} className={`w-full disabled:opacity-40 ${BTN_PRIMARY}`}>
+              {busy ? t('bodyshop.common.saving') : t('bodyshop.job.addNote')}
+            </button>
+          )}
         </div>
       )}
-    </div>
+    </Section>
   )
 }
 
@@ -1269,33 +1172,27 @@ function MechanicAssignSection({
       : null
 
   return (
-    <div className="px-4">
-      <div className="rounded-xl border border-blue-300/50 bg-blue-500/10 px-4 py-3">
-        <p className="text-xs font-bold text-blue-200 mb-2">
-          👤 {t('bodyshop.job.assignedMechanic')} <span className="text-[10px] font-normal text-blue-200/70">{t('bodyshop.common.optional')}</span>
-        </p>
-        <select
-          value={currentId || ""}
-          onChange={handleChange}
-          disabled={loading || saving}
-          className="w-full rounded-lg border border-blue-400/40 bg-white/95 px-3 py-2 text-sm text-[#012619] focus:outline-none focus:ring-2 focus:ring-blue-400 disabled:opacity-60"
-        >
-          <option value="">{t('bodyshop.job.unassigned')}</option>
-          {orphan && (
-            <option value={orphan.uid}>{t('bodyshop.job.noLongerActive', { name: orphan.name })}</option>
-          )}
-          {mechanics.map(m => (
-            <option key={m.uid} value={m.uid}>
-              {m.displayName || m.email}
-            </option>
-          ))}
-        </select>
-        {!loading && mechanics.length === 0 && (
-          <p className="mt-2 text-[11px] text-blue-200/80">
-            {t('bodyshop.job.noMechanics')}
-          </p>
+    <Section title={t('bodyshop.job.assignedMechanic')}>
+      <select
+        value={currentId || ""}
+        onChange={handleChange}
+        disabled={loading || saving}
+        aria-label={t('bodyshop.job.assignedMechanic')}
+        className={`h-11 w-full ${INPUT}`}
+      >
+        <option value="">{t('bodyshop.job.unassigned')}</option>
+        {orphan && (
+          <option value={orphan.uid}>{t('bodyshop.job.noLongerActive', { name: orphan.name })}</option>
         )}
-      </div>
-    </div>
+        {mechanics.map(m => (
+          <option key={m.uid} value={m.uid}>
+            {m.displayName || m.email}
+          </option>
+        ))}
+      </select>
+      {!loading && mechanics.length === 0 && (
+        <p className={`mt-2 text-[13px] ${MUTED}`}>{t('bodyshop.job.noMechanics')}</p>
+      )}
+    </Section>
   )
 }
