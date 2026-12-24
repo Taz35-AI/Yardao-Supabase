@@ -557,15 +557,19 @@ export function useBodyshopJobs() {
     }
   }
 
-  // ── Save log (FIXED: Multiple entries per day, per stage) ─────────────────────
-  // ✅ ENHANCED: Now also writes partUsage records for stock materials
-  //    so bodyshop parts appear on invoices alongside mechanical parts
+  // ── Save log ────────────────────────────────────────────────────────────────
+  // A new entry is always its own row, so two mechanics on the same stage and
+  // day each keep their hours. Passing logId edits that one entry instead.
+  // ✅ Also writes partUsage records for stock materials so bodyshop parts
+  //    appear on invoices alongside mechanical parts.
 const saveLog = async (
   jobId: string,
   date: string,
   hours: number,
   notes: string,
-  materials: MaterialLine[]
+  materials: MaterialLine[],
+  mechanic?: { id: string; name: string } | null,
+  logId?: string,
 ): Promise<boolean> => {
   if (!user || !organizationId) return false
 
@@ -575,66 +579,33 @@ const saveLog = async (
   const currentStage = job.stage
 
   try {
-    // ─── 1. Check if a log for this date AND this stage already exists ────
-    const { data: existingRows, error: existingError } = await supabase
-      .from(LOGS_TABLE)
-      .select('*')
-      .eq('job_id', jobId)
-      .eq('date', date)
-      .eq('stage', currentStage)
-    if (existingError) throw existingError
-
-    // ─── 2. Determine if this is a NEW log (not an edit of existing) ──────
-    const isNewLog = !existingRows || existingRows.length === 0
-
-    // ─── 3. Build log data (materials now include stockPartId) ────────────
-    const logData: Omit<DailyLog, 'id'> = {
+    const isNewLog = !logId
+    const now = new Date().toISOString()
+    const fields = {
       date,
       hours,
       notes: notes.trim() || '',
       materials,
-      stage: currentStage,
-      loggedBy: user.uid,
-      loggedByName: userDisplayName,
-      createdAt: isNewLog ? new Date().toISOString() : (existingRows![0].created_at as string),
-      updatedAt: new Date().toISOString(),
+      logged_by: user.uid,
+      logged_by_name: userDisplayName,
+      updated_at: now,
     }
+    const worker = { mechanic_id: mechanic?.id ?? null, mechanic_name: mechanic?.name ?? null }
+    // An edit keeps the entry's own stage; a new entry belongs to the current one.
+    const write = (row: Record<string, unknown>) => isNewLog
+      ? supabase.from(LOGS_TABLE).insert({
+          organization_id: organizationId, job_id: jobId, stage: currentStage, created_at: now, ...row,
+        })
+      : supabase.from(LOGS_TABLE).update(row).eq('id', logId!)
 
-    if (!isNewLog) {
-      // Update existing log for this date + stage combo
-      const { error } = await supabase
-        .from(LOGS_TABLE)
-        .update({
-          date: logData.date,
-          hours: logData.hours,
-          notes: logData.notes,
-          materials: logData.materials,
-          stage: logData.stage,
-          logged_by: logData.loggedBy,
-          logged_by_name: logData.loggedByName,
-          updated_at: logData.updatedAt,
-        })
-        .eq('id', existingRows![0].id)
-      if (error) throw error
-    } else {
-      // Create new log entry
-      const { error } = await supabase
-        .from(LOGS_TABLE)
-        .insert({
-          organization_id: organizationId,
-          job_id: jobId,
-          date: logData.date,
-          hours: logData.hours,
-          notes: logData.notes,
-          materials: logData.materials,
-          stage: logData.stage,
-          logged_by: logData.loggedBy,
-          logged_by_name: logData.loggedByName,
-          created_at: logData.createdAt,
-          updated_at: logData.updatedAt,
-        })
-      if (error) throw error
+    let { error } = await write({ ...fields, ...worker })
+    // Database not yet updated with the mechanic columns (migration 0076):
+    // keep the hours rather than lose them.
+    if (error && /mechanic_(id|name)/.test(error.message || '')) {
+      logger.warn('useBodyshopJobs: mechanic columns missing, saving without them')
+      ;({ error } = await write(fields))
     }
+    if (error) throw error
 
     // ─── 4. ✅ NEW: Write partUsage records for stock materials ───────────
     //    Only for NEW logs (not edits) to prevent double-deducting stock.

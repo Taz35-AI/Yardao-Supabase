@@ -55,6 +55,16 @@ export interface DailyLog {
   loggedByName: string
   createdAt: string
   updatedAt?: string
+  // 👷 The mechanic who did the hours. Empty on entries saved before this was
+  // recorded; those fall back to the person who logged them.
+  mechanicId?: string | null
+  mechanicName?: string | null
+}
+
+/** Who did the hours on an entry, for grouping and display. */
+export function workedBy(log: Pick<DailyLog, 'mechanicId' | 'mechanicName' | 'loggedBy' | 'loggedByName'>) {
+  if (log.mechanicId) return { key: `m:${log.mechanicId}`, name: log.mechanicName || 'Unknown' }
+  return { key: `u:${log.loggedBy || 'unknown'}`, name: log.loggedByName || 'Unknown' }
 }
 
 export interface BodyshopJob {

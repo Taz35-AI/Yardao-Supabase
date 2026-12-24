@@ -239,7 +239,7 @@ export function StaffActivityModal({ organizationId, onClose }: StaffActivityMod
         //    bodyshop_time_entries table; registration comes from the job map).
         const { data: entriesData, error: entriesError } = await supabase
           .from('bodyshop_time_entries')
-          .select('job_id, date, hours, notes, logged_by, logged_by_name')
+          .select('*')
           .eq('organization_id', organizationId)
           .gte('date', cutoffISO)
           .order('date', { ascending: true })
@@ -251,8 +251,9 @@ export function StaffActivityModal({ organizationId, onClose }: StaffActivityMod
           hours: (e.hours as number) || 0,
           registration: regByJobId.get(e.job_id as string) || '—',
           notes: (e.notes as string) || '',
-          loggedBy: (e.logged_by as string) || 'unknown',
-          loggedByName: (e.logged_by_name as string) || 'Unknown',
+          // The mechanic who did the hours; older entries only know who logged them.
+          loggedBy: e.mechanic_id ? `m:${e.mechanic_id}` : (e.logged_by as string) || 'unknown',
+          loggedByName: (e.mechanic_id ? (e.mechanic_name as string) : (e.logged_by_name as string)) || 'Unknown',
         }))
 
         // 5. Group by date → user → vehicles

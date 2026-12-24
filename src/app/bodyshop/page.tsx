@@ -35,6 +35,7 @@ import type { BodyshopJob, BodyshopStage, DamageItem } from '@/types/bodyshop'
 import { STAGE_CONFIG, BODYSHOP_STAGES } from '@/types/bodyshop'
 import type { Vehicle } from '@/types'
 import { StaffActivityModal } from '@/components/bodyshop/StaffActivityModal'
+import { StageMoveDialog, type StageMoveResult } from '@/components/bodyshop/StageMoveDialog'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -1218,8 +1219,8 @@ function MobileJobCard({
   const prev = getPrevStage(job.stage)
   const next = getNextStage(job.stage)
   const stageConf = STAGE_CONFIG[job.stage]
-  const currentStageHours = job.stageHours?.[job.stage] || 0
-  const canAdvance = currentStageHours > 0
+  // The move dialog asks for any missing hours, so the buttons are always live.
+  const canAdvance = true
 
   return (
     <div className="w-full bg-white rounded-xl border border-[#025940]/10 shadow-sm overflow-hidden">
@@ -1309,9 +1310,6 @@ function MobileJobCard({
             </button>
           )}
         </div>
-        {!canAdvance && (
-          <p className="text-[10px] text-red-400/70 text-center">{t('bodyshop.page.logHoursWarn')}</p>
-        )}
       </div>
     </div>
   )
@@ -1439,6 +1437,9 @@ export default function BodyshopPage() {
   const [localOrgId, setLocalOrgId] = useState<string | null>(organizationId)
   const [mobileStageTab, setMobileStageTab] = useState<'all' | BodyshopStage>('all')
   const [showStaffActivity, setShowStaffActivity] = useState(false)
+  // A forward move or a completion waiting for hours and the next mechanic.
+  const [moveRequest, setMoveRequest] = useState<{ jobId: string; target: BodyshopStage | 'complete' } | null>(null)
+  const moveJob = moveRequest ? jobs.find(j => j.id === moveRequest.jobId) ?? null : null
 
   useEffect(() => {
     if (organizationId) setLocalOrgId(organizationId)
@@ -1489,7 +1490,34 @@ export default function BodyshopPage() {
   }
 
   const handleStatusChange = async (jobId: string, status: 'open' | 'complete') => {
+    if (status === 'complete') { setMoveRequest({ jobId, target: 'complete' }); return }
     await setJobStatus(jobId, status)
+  }
+
+  // Moving back is free; moving forward asks for hours and the next mechanic.
+  const requestMove = (jobId: string, stage: BodyshopStage) => {
+    const job = jobs.find(j => j.id === jobId)
+    if (!job || job.stage === stage) return
+    if (STAGES_ORDER.indexOf(stage) < STAGES_ORDER.indexOf(job.stage)) { moveToStage(jobId, stage); return }
+    setMoveRequest({ jobId, target: stage })
+  }
+
+  const confirmMove = async (result: StageMoveResult) => {
+    if (!moveRequest || !moveJob?.id) return
+    const id = moveJob.id
+    if (result.hours) {
+      const d = new Date()
+      const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+      const saved = await saveLog(id, today, result.hours.hours, '', [], result.hours.mechanic)
+      if (!saved) return
+    }
+    if (moveRequest.target === 'complete') {
+      await setJobStatus(id, 'complete')
+    } else {
+      if (result.nextMechanic !== undefined) await assignJobMechanic(id, result.nextMechanic)
+      await moveToStage(id, moveRequest.target)
+    }
+    setMoveRequest(null)
   }
 
   // selectedJob is read from `jobs`, so a damage save shows up on its own.
@@ -1588,7 +1616,7 @@ export default function BodyshopPage() {
                       jobs={openJobs}
                       activeTab={mobileStageTab}
                       onJobClick={setSelectedJob}
-                      onMoveToStage={moveToStage}
+                      onMoveToStage={requestMove}
                       onComplete={(jobId) => handleStatusChange(jobId, 'complete')}
                       onJobDelete={setJobToDelete}
                     />
@@ -1598,7 +1626,7 @@ export default function BodyshopPage() {
                   <div className="hidden lg:block px-4 sm:px-6 py-5">
                     <BodyshopKanban
                       jobs={openJobs}
-                      onMoveToStage={moveToStage}
+                      onMoveToStage={requestMove}
                       onReorderQueue={reorderQueue}
                       onJobClick={setSelectedJob}
                       onJobDelete={setJobToDelete}
@@ -1695,6 +1723,17 @@ export default function BodyshopPage() {
             job={jobToDelete}
             onConfirm={handleDeleteJob}
             onCancel={() => setJobToDelete(null)}
+          />
+        )}
+
+        {moveRequest && moveJob && (
+          <StageMoveDialog
+            key={`${moveRequest.jobId}-${moveRequest.target}`}
+            job={moveJob}
+            target={moveRequest.target}
+            loadLogs={loadLogs}
+            onConfirm={confirmMove}
+            onClose={() => setMoveRequest(null)}
           />
         )}
 

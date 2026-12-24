@@ -28,7 +28,8 @@ import { useMechanics } from '@/hooks/useMechanics'
 import { useT } from '@/lib/i18n'
 import type { BodyshopJob, DailyLog, MaterialLine, DamageItem } from '@/types/bodyshop'
 import type { StockPart } from '@/types/stock'
-import { stageConfigFor } from '@/types/bodyshop'
+import { stageConfigFor, workedBy } from '@/types/bodyshop'
+import { MechanicSelect, WorkSummary, usePersonLookup, type Person } from './StageMoveDialog'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -390,12 +391,11 @@ function LogCard({
               </span>
             )}
           </p>
-          {log.loggedByName && (
-            <p className="text-[11px] text-[#72A68E]/70 mt-0.5 flex items-center gap-1">
-              <span className="inline-block w-3 h-3 rounded-full bg-[#025940] border border-[#72A68E]/40 flex-shrink-0" />
-              {log.loggedByName}
-            </p>
-          )}
+          <p className="text-[11px] text-[#72A68E]/70 mt-0.5 flex items-center gap-1 flex-wrap">
+            <span className="inline-block w-3 h-3 rounded-full bg-[#025940] border border-[#72A68E]/40 flex-shrink-0" />
+            {workedBy(log).name}
+            <span className="text-[#72A68E]/50">· {t(`bodyshop.stage.${log.stage}`)}</span>
+          </p>
           {log.notes && (
             <p className="text-xs text-[#72A68E] truncate mt-0.5">{log.notes}</p>
           )}
@@ -627,6 +627,7 @@ function MaterialLineItem({
 function LogForm({
   initialDate,
   initialLog,
+  defaultMechanic,
   organizationId,
   onSave,
   onCancel,
@@ -634,12 +635,21 @@ function LogForm({
 }: {
   initialDate: string
   initialLog?: DailyLog | null
+  /** Pre-picked for a new entry: the job's assigned mechanic. */
+  defaultMechanic: Person | null
   organizationId: string | null
-  onSave: (date: string, hours: number, notes: string, materials: MaterialLine[]) => Promise<void>
+  onSave: (date: string, hours: number, notes: string, materials: MaterialLine[], mechanic: Person | null) => Promise<void>
   onCancel: () => void
   saving: boolean
 }) {
   const t = useT()
+  const { mechanics } = useMechanics()
+  const lookup = usePersonLookup()
+  const keep: Person | null = initialLog?.mechanicId
+    ? { id: initialLog.mechanicId, name: initialLog.mechanicName || t('bodyshop.job.formerMechanic') }
+    : defaultMechanic
+  const [mechanicId, setMechanicId] = useState(initialLog ? initialLog.mechanicId ?? '' : defaultMechanic?.id ?? '')
+  const showMechanic = mechanics.length > 0 || !!keep
   const [date, setDate] = useState(initialLog?.date || initialDate)
   const [hours, setHours] = useState(initialLog?.hours?.toString() || '')
   const [notes, setNotes] = useState(initialLog?.notes || '')
@@ -706,11 +716,11 @@ function LogForm({
         return mat
       })
 
-    await onSave(date, h, notes, cleanMaterials)
+    await onSave(date, h, notes, cleanMaterials, lookup(mechanicId, keep))
   }
 
   const hoursNum = parseFloat(hours)
-  const isValid = hoursNum > 0 && !isNaN(hoursNum)
+  const isValid = hoursNum > 0 && !isNaN(hoursNum) && (!showMechanic || !!mechanicId)
 
   return (
     <div className="rounded-xl border border-[#b3f243]/30 bg-[#012619] p-3 space-y-3">
@@ -727,6 +737,14 @@ function LogForm({
           className="w-full bg-[#025940]/30 border border-[#025940] rounded-xl px-4 py-3 text-base text-white focus:outline-none focus:border-[#72A68E]"
         />
       </div>
+
+      {showMechanic && (
+        <div>
+          <label className="block text-xs text-[#72A68E] mb-1.5">{t('bodyshop.move.workedBy')}</label>
+          <MechanicSelect tone="dark" value={mechanicId} onChange={setMechanicId} keep={keep}
+            placeholder={t('bodyshop.move.chooseMechanic')} />
+        </div>
+      )}
 
       <div>
         <label className="block text-xs text-[#72A68E] mb-1.5">{t('bodyshop.job.hoursWorked')}</label>
@@ -811,7 +829,9 @@ interface JobDetailPanelProps {
     date: string,
     hours: number,
     notes: string,
-    materials: MaterialLine[]
+    materials: MaterialLine[],
+    mechanic?: { id: string; name: string } | null,
+    logId?: string,
   ) => Promise<boolean>
   onDeleteLog: (jobId: string, logId: string) => Promise<boolean>
   loadLogs: (jobId: string) => Promise<DailyLog[]>
@@ -881,16 +901,20 @@ export function JobDetailPanel({
     setLoadingLogs(false)
   }, [job.id])
 
+  // Hours can also be added from the stage-move dialog; the job's total
+  // changing is the cue to re-read the log.
   useEffect(() => {
     fetchLogs()
-  }, [fetchLogs])
+  }, [fetchLogs, job.totalHours])
 
-  const todayLog = logs.find(l => l.date === today)
+  const assigned: Person | null = job.assignedMechanicId
+    ? { id: job.assignedMechanicId, name: job.assignedMechanicName || t('bodyshop.job.formerMechanic') }
+    : null
 
-  const handleSave = async (date: string, hours: number, notes: string, materials: MaterialLine[]) => {
+  const handleSave = async (date: string, hours: number, notes: string, materials: MaterialLine[], mechanic: Person | null) => {
     if (!job.id) return
     setSaving(true)
-    const ok = await onSaveLog(job.id, date, hours, notes, materials)
+    const ok = await onSaveLog(job.id, date, hours, notes, materials, mechanic, editingLog?.id)
     setSaving(false)
     if (ok) {
       setShowForm(false)
@@ -1015,13 +1039,13 @@ export function JobDetailPanel({
           {job.status === 'open' && job.stage !== 'queued' && !showForm && (
             <button
               onClick={() => {
-                setEditingLog(todayLog || null)
+                setEditingLog(null)
                 setShowForm(true)
               }}
               className="w-full flex items-center justify-center gap-2 py-4 rounded-xl border-2 border-dashed border-[#b3f243]/40 text-[#b3f243] text-base font-semibold hover:bg-[#b3f243]/5 active:bg-[#b3f243]/10 transition-colors"
             >
               <Plus className="w-5 h-5" />
-              {todayLog ? t('bodyshop.job.editTodayEntry') : t('bodyshop.job.logTodayHours')}
+              {t('bodyshop.job.logHours')}
             </button>
           )}
 
@@ -1029,6 +1053,7 @@ export function JobDetailPanel({
             <LogForm
               initialDate={editingLog?.date || today}
               initialLog={editingLog}
+              defaultMechanic={assigned}
               organizationId={organizationId}
               onSave={handleSave}
               onCancel={() => { setShowForm(false); setEditingLog(null) }}
@@ -1049,6 +1074,10 @@ export function JobDetailPanel({
           ) : (
             <div className="space-y-2">
               <p className="text-xs text-[#72A68E] font-semibold uppercase tracking-wider px-1">
+                {t('bodyshop.move.whoWorked')}
+              </p>
+              <WorkSummary logs={logs} tone="dark" />
+              <p className="text-xs text-[#72A68E] font-semibold uppercase tracking-wider px-1 pt-3">
                 {t('bodyshop.job.timeLog')}
               </p>
               {[...logs].reverse().map(log => (

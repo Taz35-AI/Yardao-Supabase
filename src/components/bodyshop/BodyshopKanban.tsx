@@ -21,7 +21,6 @@ import {
 import { useDroppable } from '@dnd-kit/core'
 import { CSS } from '@dnd-kit/utilities'
 import { Clock, Trash2, GripVertical, Car, ChevronDown, StickyNote } from 'lucide-react'
-import { toast } from 'sonner'
 import type { BodyshopJob, BodyshopStage } from '@/types/bodyshop'
 import { STAGE_CONFIG, BODYSHOP_STAGES, stageConfigFor } from '@/types/bodyshop'
 import { useT } from '@/lib/i18n'
@@ -57,21 +56,8 @@ function MobileJobCard({
   const stageConfig = stageConfigFor(job.stage)
 
   const handleStageSelect = (stage: BodyshopStage) => {
-    if (stage !== job.stage) {
-      const fromIdx = STAGES.indexOf(job.stage)
-      const toIdx = STAGES.indexOf(stage)
-      const isMovingForward = toIdx > fromIdx
-      const isFromQueued = job.stage === 'queued'
-      const currentStageHours = job.stageHours?.[job.stage] || 0
-
-      if (isMovingForward && !isFromQueued && currentStageHours === 0) {
-        toast.error(t('bodyshop.kanban.logHoursWarn'))
-        setShowStageMenu(false)
-        return
-      }
-
-      onStageChange(job.id!, stage)
-    }
+    // Forward moves open the stage-move dialog, which asks for missing hours.
+    if (stage !== job.stage) onStageChange(job.id!, stage)
     setShowStageMenu(false)
   }
 
@@ -563,7 +549,6 @@ function DesktopKanban({
   onJobClick: (job: BodyshopJob) => void
   onJobDelete: (job: BodyshopJob) => void
 }) {
-  const t = useT()
   const [activeJob, setActiveJob] = useState<BodyshopJob | null>(null)
 
   const sensors = useSensors(
@@ -610,20 +595,7 @@ function DesktopKanban({
 
     // Moving to a different stage
     if (activeJob.stage !== newStage) {
-      // Allow moving FROM queued to any stage (queued can't log hours)
-      // Allow moving BACKWARDS freely
-      // Block moving FORWARD if current stage has 0 hours logged
-      const fromIdx = STAGES.indexOf(activeJob.stage)
-      const toIdx = STAGES.indexOf(newStage)
-      const isMovingForward = toIdx > fromIdx
-      const isFromQueued = activeJob.stage === 'queued'
-      const currentStageHours = activeJob.stageHours?.[activeJob.stage] || 0
-
-      if (isMovingForward && !isFromQueued && currentStageHours === 0) {
-        toast.error(t('bodyshop.kanban.logHoursWarn'))
-        return
-      }
-
+      // Forward moves open the stage-move dialog, which asks for missing hours.
       onMoveToStage(activeJob.id!, newStage)
       return
     }
